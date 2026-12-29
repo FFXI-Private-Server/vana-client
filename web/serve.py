@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A test server for the browser client, for this computer only: the page from web/dist and the game's files (read
 only) from an installed copy.   web/serve.py GAME_FOLDER [PORT]   GAME_FOLDER holds "FINAL FANTASY XI"."""
-import http.server, os, socket, sys, threading, urllib.parse
+import http.server, os, re, socket, sys, threading, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "dist"
@@ -24,6 +24,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         p = urllib.parse.unquote(urllib.parse.urlsplit(path).path).lstrip("/")
+        p = re.sub(r"^files/v\d+/", "files/", p)
         root, rel = (GAME, p[6:]) if p.startswith("files/") else (HERE, p or "index.html")
         full = (root / rel).resolve()
         return str(full if full.is_relative_to(root) else root / "missing")

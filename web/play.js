@@ -3,7 +3,7 @@
 import init, * as vana from './pkg/vana_client.js';
 
 const say = (t) => { document.getElementById('say').textContent = t; };
-const GAME = 'files';
+let GAME = 'files';
 const SERVER = '64.111.48.22';
 
 // The desktop's graphics API lets a shader sample textures behind any condition; WGSL asks for this to say so.
@@ -67,7 +67,11 @@ function keep(db) {
 async function start() {
   if (!globalThis.crossOriginIsolated) throw new Error('This page needs a secure connection (https).');
   if (!navigator.gpu) throw new Error('This browser can’t run the game yet. Please use a current Chrome, Edge or Safari.');
-  const list = await fetch(`${GAME}/manifest.txt`).then((r) => { if (!r.ok) throw new Error('The game’s file list did not load.'); return r.text(); });
+  const answer = await fetch(`${GAME}/manifest.txt`, { cache: 'no-cache' });
+  if (!answer.ok) throw new Error('The game’s files are being updated. Please try again in a few minutes.');
+  const list = await answer.text();
+  // The files are kept by the browser under this version's address, so an update is never mixed with older ones.
+  GAME += `/v${Math.floor(Date.parse(answer.headers.get('last-modified')) / 1000) || 0}`;
   if (!await navigator.gpu.requestAdapter()) {
     // Chrome on Linux has the API but no graphics card behind it until it is started with Vulkan.
     throw new Error(/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)

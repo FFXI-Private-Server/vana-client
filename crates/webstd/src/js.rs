@@ -5,14 +5,21 @@ export function ws_on_main() { return typeof document !== 'undefined'; }
 // Synchronous on purpose: the client reads files as it would from a disk. The main thread may not ask for an
 // ArrayBuffer that way, so it takes the bytes as text.
 export function ws_read(url) {
-    const x = new XMLHttpRequest();
     const main = typeof document !== 'undefined';
-    try {
-        x.open('GET', url, false);
-        if (main) x.overrideMimeType('text/plain; charset=x-user-defined'); else x.responseType = 'arraybuffer';
-        x.send();
-    } catch (e) { return undefined; }
-    if (x.status !== 200) return undefined;
+    let x;
+    // A dropped connection or a busy server is tried again; a file that is not there is not.
+    for (let n = 0; ; n++) {
+        x = new XMLHttpRequest();
+        try {
+            x.open('GET', url, false);
+            if (main) x.overrideMimeType('text/plain; charset=x-user-defined'); else x.responseType = 'arraybuffer';
+            x.send();
+            if (x.status === 200) break;
+            if (x.status && x.status < 500) return undefined;
+        } catch (e) { }
+        if (n === 4) return undefined;
+        if (!main) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500 << n);
+    }
     if (!main) return new Uint8Array(x.response);
     const s = x.responseText, out = new Uint8Array(s.length);
     for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
