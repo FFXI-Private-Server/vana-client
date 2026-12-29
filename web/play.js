@@ -68,6 +68,13 @@ async function start() {
   if (!globalThis.crossOriginIsolated) throw new Error('This page needs a secure connection (https).');
   if (!navigator.gpu) throw new Error('This browser can’t run the game yet. Please use a current Chrome, Edge or Safari.');
   const list = await fetch(`${GAME}/manifest.txt`).then((r) => { if (!r.ok) throw new Error('The game’s file list did not load.'); return r.text(); });
+  if (!await navigator.gpu.requestAdapter()) {
+    // Chrome on Linux has the API but no graphics card behind it until it is started with Vulkan.
+    throw new Error(/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
+      ? 'Chrome on Linux needs two settings to run the game. Close Chrome, then start it with: google-chrome --enable-features=Vulkan --use-angle=vulkan'
+      : 'The browser can’t use this computer’s graphics card. Turn on “Use graphics acceleration when available” in the browser’s settings, restart it and update the graphics driver.');
+  }
+  say('Loading the game… the first time takes a little longer.');
   compiled = await WebAssembly.compileStreaming(fetch(new URL('./pkg/vana_client_bg.wasm', import.meta.url)));
   ({ memory } = await init({ module_or_path: compiled }));
   vana.web_init();
@@ -77,6 +84,8 @@ async function start() {
   setInterval(() => keep(db), 2000);
   addEventListener('pagehide', () => keep(db));
   await vana.web_start(new URL(GAME, location.href).href, list, SERVER);
+  // A closed tab leaves the character standing in the world for a while.
+  addEventListener('beforeunload', (e) => e.preventDefault());
   document.getElementById('wait').hidden = true;
   document.getElementById('game').focus();
 }

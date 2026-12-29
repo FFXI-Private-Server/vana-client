@@ -9497,9 +9497,12 @@ impl App {
         let (tasks_tx, tasks) = channel();
         let phase = Phase::login(&cfg);
         // Config 0022 (FUN_10010d20 state 1): the opening movie before the title; in a test drive only with FFXI_OPENING.
-        let opening = (cfg.tool("0022") != 0 && (!drive.driven() || std::env::var_os("FFXI_OPENING").is_some()))
-            .then(|| opening::Opening::open(&cfg.ffxi_dir().join("mov")))
-            .flatten();
+        // Not in a browser: 400 MB to fetch before the title.
+        let opening = (cfg.tool("0022") != 0
+            && !cfg!(target_arch = "wasm32")
+            && (!drive.driven() || std::env::var_os("FFXI_OPENING").is_some()))
+        .then(|| opening::Opening::open(&cfg.ffxi_dir().join("mov")))
+        .flatten();
         let installed = crate::dat::installed(&cfg.ffxi_dir());
         let monitor = cfg.monitor.clone();
         // The executable's path while it is still the running file (a restart after an update needs it).

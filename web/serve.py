@@ -62,8 +62,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def handle(self):
+        # A page closed half-way through a file.
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError):
+            pass
+
     def log_message(self, fmt, *a):
-        if len(a) > 1 and str(a[1]) not in ("200", "304"):
+        if os.environ.get("LOG_ALL") or len(a) > 1 and str(a[1]) not in ("200", "304"):
             super().log_message(fmt, *a)
 
 
