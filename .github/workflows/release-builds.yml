@@ -54,13 +54,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each on its own kind of machine: both on macos-15 (arm64) waited for a runner until GitHub gave up.
-        include:
-          - arch: aarch64
-            runner: macos-26
-          - arch: x86_64
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
+        arch: [aarch64, x86_64]
+    # Both on Intel: GitHub is short of arm64 Macs, and jobs for them were given up unrun.
+    runs-on: macos-15-intel
     env:
       # Big Sur, the first macOS on Apple Silicon.
       MACOSX_DEPLOYMENT_TARGET: "11.0"
@@ -73,13 +69,14 @@ jobs:
         env:
           RUSTFLAGS: ${{ matrix.arch == 'x86_64' && '-C target-cpu=x86-64-v2' || '' }}
         run: cargo build --profile dist --locked --target ${{ matrix.arch }}-apple-darwin
-      # Apple Silicon runs only signed code: the linker signs ad hoc; check that it did and that the binary starts.
+      # Apple Silicon runs only signed code: the linker signs ad hoc; check that it did. Only the Intel binary can be
+      # started here.
       - name: Check
         run: |
           bin=target/${{ matrix.arch }}-apple-darwin/dist/vana-client
           file "$bin"
           codesign --verify --verbose "$bin" || [ "${{ matrix.arch }}" = x86_64 ]
-          arch -${{ matrix.arch == 'aarch64' && 'arm64' || 'x86_64' }} "$bin" --version
+          [ "${{ matrix.arch }}" = aarch64 ] || "$bin" --version
           mkdir -p target/assets
           cp "$bin" target/assets/vana-client-macos-${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
