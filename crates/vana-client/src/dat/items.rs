@@ -467,6 +467,22 @@ impl Recent {
     }
 }
 
+/// `len` bytes at `at` of an item file.
+#[cfg(not(target_arch = "wasm32"))]
+fn read_at(path: &std::path::Path, at: u64, len: usize) -> Option<Vec<u8>> {
+    let mut f = std::fs::File::open(path).ok()?;
+    f.seek(SeekFrom::Start(at)).ok()?;
+    let mut r = vec![0u8; len];
+    f.read_exact(&mut r).ok()?;
+    Some(r)
+}
+
+/// In a browser only the piece it is in: opening a file loads all of it.
+#[cfg(target_arch = "wasm32")]
+fn read_at(path: &std::path::Path, at: u64, len: usize) -> Option<Vec<u8>> {
+    std::fs::part(path, at, len as u64).ok()
+}
+
 impl Items {
     pub fn load(index: &DatIndex, lang: Lang) -> Result<Items> {
         let stride = |p: &std::path::Path, n: u32| match std::fs::metadata(p).map(|m| m.len()) {
@@ -509,12 +525,39 @@ impl Items {
     pub fn record(&self, id: u32) -> Option<(Kind, Vec<u8>)> {
         let i = RANGES.iter().position(|r| (r.0..r.1).contains(&id))?;
         let (path, size) = self.paths[i].as_ref()?;
-        let mut f = std::fs::File::open(path).ok()?;
-        f.seek(SeekFrom::Start((id - RANGES[i].0) as u64 * *size as u64)).ok()?;
-        let mut r = vec![0u8; *size];
-        f.read_exact(&mut r).ok()?;
+        let mut r = read_at(path, (id - RANGES[i].0) as u64 * *size as u64, *size)?;
         r.iter_mut().for_each(|b| *b = b.rotate_right(5));
         Some((RANGES[i].2, r))
+    }
+
+    /// Whether the record can be read without waiting: always from a disk. In a browser it may have to come over the
+    /// network first, which this starts.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn ready(&self, _id: u32) -> bool {
+        true
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    pub fn ready(&self, id: u32) -> bool {
+        let Some(i) = RANGES.iter().position(|r| (r.0..r.1).contains(&id)) else { return true };
+        let Some((path, size)) = self.paths[i].as_ref() else { return true };
+        std::fs::part_ready(path, (id - RANGES[i].0) as u64 * *size as u64, *size as u64)
+    }
+
+    /// Every name of the file `id` is in, read whole.
+    #[cfg(target_arch = "wasm32")]
+    pub fn file_names(&self, id: u32) -> Vec<(u16, String)> {
+        let Some(i) = RANGES.iter().position(|r| (r.0..r.1).contains(&id)) else { return Vec::new() };
+        let Some((path, size)) = self.paths[i].as_ref() else { return Vec::new() };
+        let Ok(mut b) = std::fs::read(path) else { return Vec::new() };
+        b.iter_mut().for_each(|b| *b = b.rotate_right(5));
+        b.chunks_exact(*size)
+            .zip(RANGES[i].0..RANGES[i].1)
+            .filter_map(|(r, id)| {
+                let it = parse(r, RANGES[i].2, self.lang, *size == 0x1400);
+                (it.id == id && id <= 0xffff).then_some((id as u16, it.name))
+            })
+            .collect()
     }
 
     /// FUN_1015d210: the record, which also takes a slot of the record cache.

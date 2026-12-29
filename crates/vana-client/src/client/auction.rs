@@ -1053,7 +1053,7 @@ fn sell_rows(w: &World) -> Vec<crate::inventory::Slot> {
 /// rows; else white.
 fn sell_tint(w: &World, s: &crate::inventory::Slot) -> u32 {
     let info = w.item_info.as_ref();
-    let flags = info.and_then(|c| c.item(s.id)).map_or(0, |it| it.flags);
+    let flags = info.and_then(|c| c.soon(s.id)).map_or(0, |it| it.flags);
     let lock = w.inv.locks.get(&(0, s.index)).copied().unwrap_or(0);
     if (0x201..=0x203).contains(&s.id) || lock == 0x19 || s.equipped || flags & 0x40 != 0 { GREY } else { WHITE }
 }
@@ -1937,8 +1937,9 @@ fn draw_list(gu: &mut GameUi, w: &World, a: &Auction, focused: bool, sw: f32, sh
         if gu.has_image(&icon) {
             gu.image_rect(&icon, ox, y, 16.0, 16.0, [1.0; 4]);
         }
-        let name = info.name(item).unwrap_or_default();
-        let stack = info.item(item).map_or(1, |it| it.stack.max(1));
+        let it = info.soon(item);
+        let name = it.as_ref().map(|it| it.name.clone()).unwrap_or_default();
+        let stack = it.map_or(1, |it| it.stack.max(1));
         match *row {
             Row::Single { single, .. } => {
                 gu.text(&name, ox + 18.0, y + 2.0, 0, super::shop::name_tint(w, item).to_le_bytes());
@@ -2142,7 +2143,8 @@ pub(super) fn look(w: &World) -> Option<Look> {
                     .iter()
                     .map(|r| {
                         let item = r.item(&w.ah_slots);
-                        let stack = info.item(item).map_or(1, |it| it.stack.max(1) as u32);
+                        let stack =
+                            info.known(item).then(|| info.item(item)).flatten().map_or(1, |it| it.stack.max(1) as u32);
                         match *r {
                             Row::Single { single, .. } => PaneRow {
                                 item,
@@ -2200,7 +2202,7 @@ pub(super) fn look(w: &World) -> Option<Look> {
                 let rows = sell_rows(w)
                     .iter()
                     .map(|x| {
-                        let stack = info.item(x.id).map_or(1, |it| it.stack.max(1) as u32);
+                        let stack = info.soon(x.id).map_or(1, |it| it.stack.max(1) as u32);
                         PaneRow {
                             item: x.id,
                             tint: sell_tint(w, x),

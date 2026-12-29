@@ -54,6 +54,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)
+        elif r := re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", "")):
+            try:
+                with open(self.translate_path(self.path), "rb") as f:
+                    size = os.fstat(f.fileno()).st_size
+                    f.seek(int(r[1]))
+                    b = f.read(int(r[2]) - int(r[1]) + 1)
+            except OSError:
+                return self.send_error(404)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {r[1]}-{int(r[1]) + len(b) - 1}/{size}")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
         else:
             super().do_GET()
 

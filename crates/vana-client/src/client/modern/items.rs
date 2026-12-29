@@ -355,7 +355,7 @@ fn apply(w: &mut World, mouse: Mouse, sort: Option<SortWin>, sub: Option<Sub>) {
 fn info(p: &mut Panels, w: &World) {
     let (Some(gu), Some(cache)) = (p.gu, w.item_info.clone()) else { return };
     let Some((id, ext, container, equipped, _, flags)) = super::super::item_info_source(w) else { return };
-    let Some(it) = cache.item(id) else { return };
+    let Some(it) = cache.soon(id) else { return };
     let m = p.m;
     let now = super::super::vana_now(w) as u32;
     let aug = gu.aug_ctx();

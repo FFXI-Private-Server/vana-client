@@ -6828,7 +6828,7 @@ fn item_info_source(world: &World) -> Option<(u16, Option<[u8; 24]>, Option<u8>,
 fn draw_item_info(gu: &mut GameUi, world: &World, sw: f32, sh: f32, log_top: f32) -> Option<[f32; 4]> {
     let cache = world.item_info.clone()?;
     let (id, ext, container, equipped, mode, flags) = item_info_source(world)?;
-    let it = cache.item(id)?;
+    let it = cache.soon(id)?;
     let mut p = world.info_page.get();
     if p.1 != id {
         p = (0, id, 1);
@@ -14179,6 +14179,8 @@ impl App {
         items::retail_auto_sort(world, dt);
         items::auto_sort_tick(world, dt);
         items::follow_held(world);
+        #[cfg(target_arch = "wasm32")]
+        items::load_carried(world);
         equipwin::tick(world);
         auction::update(world, dt);
         auction::index_tick(world);
