@@ -3,16 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play FFXI Online in your browser (alpha)</title>
+<title>Play FFXI Online now without installing</title>
 <meta name="description" content="Play Final Fantasy XI on the FFXI Online server in your browser. Nothing to install.">
 <link rel="icon" href="/favicon.ico">
 <style>
-html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font: 16px/1.5 system-ui, sans-serif; overflow: hidden; }
-/* The page decides the size, whatever the client asks for: it follows the browser window. */
-#game { display: block; width: 100% !important; height: 100% !important; outline: none; }
-#wait { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #0b1330; padding: 24px; }
+@font-face { font-family: Marcellus; src: url(marcellus-400.woff2); font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url(alegreya-sans-400.woff2); font-display: swap; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font: 17px/1.5 "Alegreya Sans", system-ui, sans-serif; }
+body { display: flex; flex-direction: column; }
+/* The site's header and footer (app/layout.tsx there). The footer goes away once the game starts. */
+.top { flex: none; display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center; justify-content: space-between; padding: 6px max(16px, (100% - 1120px) / 2); border-bottom: 1px solid #ffffff1c; background: #0a0f22; }
+.top nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.top nav a { color: #eef1fb; text-decoration: none; }
+.top nav a:hover { color: #f2cf7a; text-decoration: underline; }
+.brand { display: inline-flex; align-items: center; gap: 9px; font: 23px/1.2 Marcellus, Palatino, serif; color: #eef1fb; text-decoration: none; white-space: nowrap; }
+.brand b { font-weight: 400; color: #f2cf7a; }
+.brand svg { width: 32px; height: 32px; }
+main { position: relative; flex: 1 0 auto; min-height: 60vh; display: grid; }
+.playing { overflow: hidden; }
+.playing main { flex: 1 1 0; min-height: 0; }
+.playing footer { display: none; }
+footer { flex: none; border-top: 1px solid #ffffff1c; padding: 28px max(16px, (100% - 1120px) / 2) 20px; color: #a9b3d6; font-size: 15px; background: #070b19; }
+footer a { color: #a9b3d6; }
+.foot { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 24px; }
+.foot .brand { margin: 0; align-self: start; }
+.foot h2 { font: 17px/1.2 Marcellus, Palatino, serif; margin: 0 0 6px; color: #eef1fb; }
+.foot nav a { display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; text-decoration: none; padding: 2px 0; }
+.foot nav a:hover { color: #f2cf7a; text-decoration: underline; }
+@media (max-width: 720px) { .foot { grid-template-columns: 1fr 1fr; } .foot .brand { grid-column: 1 / -1; } .top nav { gap: 0 14px; } }
+/* The page decides the size, whatever the client asks for: it follows the space under the header. */
+#game { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; outline: none; }
+#wait { position: relative; display: grid; place-content: center; text-align: center; background: #0b1330; padding: 24px; }
 #wait[hidden] { display: none; }
-#wait b { font-size: 22px; color: #ffe4a0; }
+#wait h1 { margin: 0; font: 30px/1.2 Marcellus, Palatino, serif; color: #ffe4a0; }
 #wait p { max-width: 34rem; margin: 12px auto; }
 #wait button { font: inherit; font-weight: 700; padding: 10px 24px; margin: 12px 8px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
 #wait button:hover { background: #ffe09a; }
@@ -22,12 +46,18 @@ html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font:
 </style>
 </head>
 <body>
+<header class="top">
+<a href="/" class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>FFXI <b>Online</b></span></a>
+<nav aria-label="Main"><a href="/">Home</a><a href="/news">News</a><a href="/online">Who’s online</a><a href="/auction">Auction house</a><a href="/wiki">Wiki</a><a href="/account">My account</a></nav>
+</header>
+<main>
 <canvas id="game" tabindex="0"></canvas>
 <div id="wait">
-<b>FFXI Online <small>alpha</small></b>
+<h1>Play now without installing</h1>
 <div id="ask">
-<p>This is an alpha release, and it is much slower than installing the game on your computer. We recommend <a href="/download">installing it</a>, but try it out online!</p>
-<p><button id="go" autofocus>Play online</button> <a href="/download">Install instead</a></p>
+<p>Log in with your game account, or <a href="/signup">create one</a> first.</p>
+<p>The first start downloads about 100 MB. The web client is still new, and the <a href="/download#download">installed game</a> runs faster.</p>
+<p><button id="go" autofocus>Play now</button></p>
 </div>
 <span id="say" role="status"></span>
 <div id="linux" hidden>
@@ -36,9 +66,20 @@ html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font:
 <p>2. Close Chrome completely and start it with these settings. Copy both lines into the terminal, because this page closes too:</p>
 <pre>pkill chrome
 google-chrome --enable-features=Vulkan --use-angle=vulkan <span id="here"></span></pre>
-<p>Still not working? <a href="/download">Install the game</a> instead. It is also much faster.</p>
+<p>Still not working? <a href="/download#download">Install the game</a> instead. It is also much faster.</p>
 </div>
 </div>
+</main>
+<footer>
+<div class="foot">
+<p class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>FFXI <b>Online</b></span></p>
+<nav aria-label="Play"><h2>Play</h2><a href="/signup">Create account</a><a href="/play/">Play now without installing</a><a href="/download">Download the game</a><a href="/wiki/install">Install by hand</a><a href="/wiki">Wiki</a></nav>
+<nav aria-label="Look up"><h2>Look up</h2><a href="/items">Items</a><a href="/monsters">Monsters</a><a href="/zones">Zones</a><a href="/recipes">Recipes</a><a href="/auction">Auction house</a></nav>
+<nav aria-label="Community"><h2>Community</h2><a href="https://discord.gg/etBnWAFtwV" target="_blank" rel="noopener">Discord</a><a href="/news">News</a><a href="/status">Server status</a><a href="/wiki/servers">Other private servers</a><a href="mailto:support@ffxi.online">support@ffxi.online</a></nav>
+</div>
+<p>A fan-run server, not affiliated with or endorsed by Square Enix. FINAL FANTASY is a registered trademark of Square Enix Holdings Co., Ltd.</p>
+<p>ffxi.online est. 2017</p>
+</footer>
 <script type="module" src="play.js"></script>
 </body>
 </html>
