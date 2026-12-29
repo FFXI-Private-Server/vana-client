@@ -4,6 +4,7 @@
 //! files already on disk.
 
 use crate::install::Progress;
+use crate::paths::OnDisk as _;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -27,8 +28,8 @@ const MARKER: &str = ".vana-installing";
 
 /// No game files where the config says they are, or a first start that did not finish.
 pub fn needed(ffxi_dir: &Path) -> bool {
-    !ffxi_dir.join("VTABLE.DAT").is_file()
-        || ffxi_dir.parent().is_some_and(|g| g.join(MARKER).is_file() || g.join(".download").is_dir())
+    !ffxi_dir.join("VTABLE.DAT").file_there()
+        || ffxi_dir.parent().is_some_and(|g| g.join(MARKER).file_there() || g.join(".download").dir_there())
 }
 
 /// The game folder (the one that holds `FINAL FANTASY XI`) for an install picked in the window: the
@@ -40,7 +41,7 @@ pub fn existing(picked: &Path) -> Result<PathBuf> {
         Some(picked.join("SquareEnix")),
         Some(picked.join("PlayOnline").join("SquareEnix")),
     ];
-    let found = candidates.into_iter().flatten().find(|g| g.join("FINAL FANTASY XI").join("VTABLE.DAT").is_file());
+    let found = candidates.into_iter().flatten().find(|g| g.join("FINAL FANTASY XI").join("VTABLE.DAT").file_there());
     let Some(game_dir) = found else {
         anyhow::bail!(
             "No game files in {}: pick the FINAL FANTASY XI folder (the one with VTABLE.DAT) or a folder above it.",
@@ -136,9 +137,14 @@ impl FirstRun {
             Pick::Install => "Install the game files in",
             Pick::Existing => "The FINAL FANTASY XI folder",
         };
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (start, title, out);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let mut dialog = rfd::FileDialog::new().set_title(title);
-            if let Some(dir) = start.ancestors().find(|d| d.is_dir()) {
+            if let Some(dir) = start.ancestors().find(|d| d.dir_there()) {
                 dialog = dialog.set_directory(dir);
             }
             *out.lock().unwrap() = Some(dialog.pick_folder());
@@ -360,7 +366,7 @@ fn run(game_dir: &Path, p: &Arc<Progress>) -> Result<()> {
     }
     // A finished install from an earlier, stopped run is not unpacked again.
     let root = game_dir.join("FINAL FANTASY XI");
-    let installed = root.join("VTABLE.DAT").is_file() && !dl.join(volume(1)).is_file();
+    let installed = root.join("VTABLE.DAT").file_there() && !dl.join(volume(1)).file_there();
     let opts = crate::install::Options {
         source: dl.join(volume(1)),
         staging: game_dir.join(".staging"),

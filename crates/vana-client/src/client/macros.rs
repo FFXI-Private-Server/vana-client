@@ -2,6 +2,7 @@
 //! macros (0..9 Ctrl+1..0, 10..19 Alt+1..0), the runner that sends one line a frame (FUN_101a1cc0) and its waits
 //! (FUN_101a2480). Lines and titles stay raw Shift-JIS bytes so the files round-trip.
 
+use crate::paths::OnDisk as _;
 use md5::{Digest, Md5};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -567,7 +568,7 @@ impl Macros {
             .collect();
         for name in &replaced {
             let from = self.dir.join(name);
-            if from.is_file() {
+            if from.file_there() {
                 std::fs::create_dir_all(&backup)?;
                 std::fs::copy(&from, backup.join(name))?;
                 out.backup = Some(backup.clone());
@@ -765,7 +766,7 @@ mod tests {
         m.rename_book(0, b"Mine");
         m.copy_book(0);
         assert!((0..10).all(|k| {
-            game.join(if k == 0 { "USER/7/nmcr.dat".to_string() } else { format!("USER/7/nmcr{k}.dat") }).exists()
+            game.join(if k == 0 { "USER/7/nmcr.dat".to_string() } else { format!("USER/7/nmcr{k}.dat") }).there()
         }));
         m.paste_book(2);
         assert_eq!(m.raw_book_title(2), b"Mine");

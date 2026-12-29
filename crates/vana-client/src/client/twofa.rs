@@ -115,6 +115,11 @@ impl TwoFa {
         self.picking = true;
         let start = PathBuf::from(self.folder.as_deref().unwrap_or(&self.default_folder));
         let out = self.picked.clone();
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = (start, out);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(move || {
             let mut dialog = rfd::FileDialog::new().set_title("This server's FINAL FANTASY XI folder");
             if let Some(dir) = start.ancestors().find(|d| d.is_dir()) {

@@ -197,7 +197,14 @@ fn outside_fns(lua: &Lua, fs: &Table, mod_name: &str) -> mlua::Result<()> {
             std::thread::Builder::new()
                 .name("lua-pick".into())
                 .spawn(move || {
-                    let r = match rfd::FileDialog::new().set_title(title).pick_folder() {
+                    #[cfg(target_arch = "wasm32")]
+                    let picked: Option<std::path::PathBuf> = {
+                        let _ = title;
+                        None
+                    };
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let picked = rfd::FileDialog::new().set_title(title).pick_folder();
+                    let r = match picked {
                         Some(p) => (0, p.to_string_lossy().into_owned().into_bytes(), Vec::new()),
                         None => (1, Vec::new(), Vec::new()),
                     };

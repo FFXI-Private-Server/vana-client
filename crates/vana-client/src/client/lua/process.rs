@@ -101,6 +101,16 @@ fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
+#[cfg(target_arch = "wasm32")]
+fn set_priority(_: i32) -> Result<(), String> {
+    Err("not in a browser".into())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn priority() -> i32 {
+    0
+}
+
 #[cfg(windows)]
 fn set_priority(nice: i32) -> Result<(), String> {
     use windows_sys::Win32::System::Threading::*;

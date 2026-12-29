@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""A test server for the browser client, for this computer only: the page from web/dist and the game's files (read
+only) from an installed copy.   web/serve.py GAME_FOLDER [PORT]   GAME_FOLDER holds "FINAL FANTASY XI"."""
+import http.server, os, socket, sys, threading, urllib.parse
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent / "dist"
+GAME = Path(sys.argv[1]).resolve()
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 8099
+
+
+def manifest():
+    out = []
+    for d, _, files in os.walk(GAME / "FINAL FANTASY XI"):
+        for f in files:
+            p = Path(d, f)
+            out.append(f"{p.stat().st_size} {p.relative_to(GAME).as_posix()}")
+    return "\n".join(sorted(out)).encode()
+
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript"}
+    protocol_version = "HTTP/1.1"
+
+    def translate_path(self, path):
+        p = urllib.parse.unquote(urllib.parse.urlsplit(path).path).lstrip("/")
+        root, rel = (GAME, p[6:]) if p.startswith("files/") else (HERE, p or "index.html")
+        full = (root / rel).resolve()
+        return str(full if full.is_relative_to(root) else root / "missing")
+
+    def tunnel(self):
+        """The page's sockets, to web/bridge.py on the next port up."""
+        s = socket.create_connection(("127.0.0.1", PORT + 1))
+        head = [self.requestline] + [f"{k}: {v}" for k, v in self.headers.items()]
+        s.sendall("\r\n".join(head + ["", ""]).encode("latin-1"))
+
+        def back():
+            while b := s.recv(65536):
+                self.wfile.write(b)
+
+        threading.Thread(target=back, daemon=True).start()
+        while b := self.rfile.read1(65536):
+            s.sendall(b)
+        s.close()
+        self.close_connection = True
+
+    def do_GET(self):
+        if self.path.startswith("/play/net/"):
+            return self.tunnel()
+        if self.path == "/files/manifest.txt":
+            b = manifest()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+        else:
+            super().do_GET()
+
+    def end_headers(self):
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
+        self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
+    def handle(self):
+        # A page closed half-way through a file.
+        try:
+            super().handle()
+        except (ConnectionError, TimeoutError):
+            pass
+
+    def log_message(self, fmt, *a):
+        if os.environ.get("LOG_ALL") or len(a) > 1 and str(a[1]) not in ("200", "304"):
+            super().log_message(fmt, *a)
+
+
+http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

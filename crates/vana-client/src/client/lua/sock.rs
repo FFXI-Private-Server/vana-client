@@ -206,6 +206,11 @@ fn open_pipe(name: &str, _: ReaderSlot) -> std::io::Result<(Box<dyn Read + Send>
     ))
 }
 
+#[cfg(target_arch = "wasm32")]
+fn open_pipe(_: &str, _: ReaderSlot) -> std::io::Result<(Box<dyn Read + Send>, Box<dyn Write + Send>, Closer)> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 #[cfg(windows)]
 fn open_pipe(name: &str, slot: ReaderSlot) -> std::io::Result<(Box<dyn Read + Send>, Box<dyn Write + Send>, Closer)> {
     let path = format!(r"\\.\pipe\{name}");

@@ -3029,7 +3029,8 @@ mod tests {
     /// and Enter; Up from the page name wraps to the last row.
     #[test]
     fn extras_buttons() {
-        let c = Config::default();
+        // The retail interface's rows: the modern one places its own.
+        let c = Config { modern_ui: false, ..Config::default() };
         let mut ui = SettingsUi::open_kind(&c, [1280, 800], Kind::Extras);
         assert_eq!((ui.tab, ui.row), (0, 0));
         ui.key(egui::Key::ArrowLeft);

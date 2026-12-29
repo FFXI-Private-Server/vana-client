@@ -4,6 +4,7 @@
 
 use crate::cabx;
 use crate::msi_db::{Database, DirResolver};
+use crate::paths::OnDisk as _;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -47,7 +48,7 @@ pub struct Options {
 
 /// Finds the extracted package folder under `dir`, if there is one.
 fn package_root(dir: &Path) -> Option<PathBuf> {
-    [dir.to_path_buf(), dir.join(PACKAGE_DIR)].into_iter().find(|d| d.join(FFXI_MSI).is_file())
+    [dir.to_path_buf(), dir.join(PACKAGE_DIR)].into_iter().find(|d| d.join(FFXI_MSI).file_there())
 }
 
 /// Extracts the wanted files from the multi-volume RAR self-extractor; the package folder they land in.
@@ -57,32 +58,40 @@ fn unpack_rar(
     progress: &Progress,
     wanted: impl Fn(&Path) -> bool,
 ) -> Result<PathBuf> {
-    let mut total = 0;
-    let mut listing = unrar::Archive::new(first_volume).open_for_listing().context("opening RAR archive")?;
-    while let Some(Ok(entry)) = listing.next() {
-        if entry.is_file() && wanted(&entry.filename) && !entry.is_split_before() {
-            total += entry.unpacked_size;
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = (first_volume, staging, progress, &wanted);
+        anyhow::bail!("the game can't be installed in a browser")
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut total = 0;
+        let mut listing = unrar::Archive::new(first_volume).open_for_listing().context("opening RAR archive")?;
+        while let Some(Ok(entry)) = listing.next() {
+            if entry.is_file() && wanted(&entry.filename) && !entry.is_split_before() {
+                total += entry.unpacked_size;
+            }
         }
-    }
-    progress.begin("Unpacking installer archive", total);
+        progress.begin("Unpacking installer archive", total);
 
-    std::fs::create_dir_all(staging)?;
-    let mut archive = unrar::Archive::new(first_volume).open_for_processing()?;
-    while let Some(header) = archive.read_header()? {
-        let entry = header.entry();
-        archive = if entry.is_file() && wanted(&entry.filename) {
-            let (name, size) = (entry.filename.clone(), entry.unpacked_size);
-            log::info!("unpacking {}", name.display());
-            *progress.phase.lock().unwrap() =
-                format!("Unpacking {}", name.file_name().unwrap_or_default().to_string_lossy());
-            let next = header.extract_with_base(staging)?;
-            progress.done.fetch_add(size, Ordering::Relaxed);
-            next
-        } else {
-            header.skip()?
-        };
+        std::fs::create_dir_all(staging)?;
+        let mut archive = unrar::Archive::new(first_volume).open_for_processing()?;
+        while let Some(header) = archive.read_header()? {
+            let entry = header.entry();
+            archive = if entry.is_file() && wanted(&entry.filename) {
+                let (name, size) = (entry.filename.clone(), entry.unpacked_size);
+                log::info!("unpacking {}", name.display());
+                *progress.phase.lock().unwrap() =
+                    format!("Unpacking {}", name.file_name().unwrap_or_default().to_string_lossy());
+                let next = header.extract_with_base(staging)?;
+                progress.done.fetch_add(size, Ordering::Relaxed);
+                next
+            } else {
+                header.skip()?
+            };
+        }
+        Ok(staging.join(PACKAGE_DIR))
     }
-    Ok(staging.join(PACKAGE_DIR))
 }
 
 /// Copies the name dictionary ("entryz.dic") out of PlayOnlineViewer.msi into the game folder, where the Windows
@@ -125,7 +134,7 @@ pub fn copy_name_dic(msi: &Path, game_dir: &Path, verify: bool) -> Result<PathBu
 pub fn install_name_dic(source: &Path, game_dir: &Path, staging: &Path, progress: &Progress) -> Result<PathBuf> {
     let direct = [source.to_path_buf(), source.join(POL_MSI), source.join(PACKAGE_DIR).join(POL_MSI)]
         .into_iter()
-        .find(|p| p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msi")));
+        .find(|p| p.file_there() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("msi")));
     if let Some(msi) = direct {
         return copy_name_dic(&msi, game_dir, true);
     }
@@ -146,7 +155,7 @@ pub fn install(opts: &Options, progress: Arc<Progress>) -> Result<()> {
             let (game, pol) = (Path::new(PACKAGE_DIR).join("FINAL_FANTASY_XI"), Path::new(PACKAGE_DIR).join(POL_MSI));
             let root =
                 unpack_rar(&opts.source, &opts.staging, &progress, |name| name.starts_with(&game) || name == pol)?;
-            if !root.join(FFXI_MSI).is_file() {
+            if !root.join(FFXI_MSI).file_there() {
                 bail!("archive did not contain {FFXI_MSI}");
             }
             (root, true)

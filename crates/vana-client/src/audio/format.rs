@@ -2,6 +2,7 @@
 //! (FFXiMain FUN_102408b0, FUN_10240090, FUN_1023c620, FUN_1023cb20, FUN_1023c3a0).
 
 use super::atrac3::{self, Atrac3};
+use crate::paths::OnDisk as _;
 use anyhow::{Result, bail};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -377,9 +378,9 @@ pub fn music_path(ffxi_dir: &Path, id: u32) -> Option<PathBuf> {
 /// `music_path` over roots already listed (`sound_dirs`).
 pub fn music_in(ffxi_dir: &Path, dirs: &[PathBuf], id: u32) -> Option<PathBuf> {
     if id == 0x400 {
-        return Some(ffxi_dir.join("mov").join("music999.bgw")).filter(|p| p.exists());
+        return Some(ffxi_dir.join("mov").join("music999.bgw")).filter(|p| p.there());
     }
-    dirs.iter().map(|d| d.join("music/data").join(format!("music{:03}.bgw", id & 0x3ff))).find(|p| p.exists())
+    dirs.iter().map(|d| d.join("music/data").join(format!("music{:03}.bgw", id & 0x3ff))).find(|p| p.there())
 }
 
 /// `se%03u/se%06u.spw` (FUN_1023f6f0).
@@ -391,7 +392,7 @@ pub fn se_path(ffxi_dir: &Path, id: u32) -> Option<PathBuf> {
 pub fn se_in(dirs: &[PathBuf], id: u32) -> Option<PathBuf> {
     dirs.iter()
         .map(|d| d.join("se").join(format!("se{:03}", id / 1000)).join(format!("se{id:06}.spw")))
-        .find(|p| p.exists())
+        .find(|p| p.there())
 }
 
 /// 16-bit PCM WAV with a `smpl` loop (start, end) when the sound loops.
