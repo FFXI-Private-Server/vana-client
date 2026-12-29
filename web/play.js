@@ -93,6 +93,10 @@ async function start() {
   setInterval(() => keep(db), 2000);
   addEventListener('pagehide', () => keep(db));
   await vana.web_start(new URL(GAME, location.href).href, list, SERVER);
+  // The address says a game is on, so the site's statistics can count play apart from visits to this page.
+  const here = new URL(location.href);
+  here.searchParams.set('gameserver', 'ffxi.online');
+  history.replaceState(null, '', here);
   // A closed tab leaves the character standing in the world for a while.
   addEventListener('beforeunload', (e) => e.preventDefault());
   document.getElementById('wait').hidden = true;

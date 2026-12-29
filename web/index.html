@@ -6,6 +6,13 @@
 <title>Play FFXI Online now without installing</title>
 <meta name="description" content="Play Final Fantasy XI on the FFXI Online server in your browser. Nothing to install.">
 <link rel="icon" href="/favicon.ico">
+<script>
+  // Set by play.js once the game runs; a reloaded page is not playing yet.
+  {
+    const here = new URL(location.href);
+    if (here.searchParams.has('gameserver')) { here.searchParams.delete('gameserver'); history.replaceState(null, '', here); }
+  }
+</script>
 <!-- Google Tag Manager, as on the rest of the site -->
 <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MGVSCPG6"></script>
 <script>
