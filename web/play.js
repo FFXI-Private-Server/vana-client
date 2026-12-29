@@ -74,8 +74,13 @@ async function start() {
   GAME += `/v${Math.floor(Date.parse(answer.headers.get('last-modified')) / 1000) || 0}`;
   if (!await navigator.gpu.requestAdapter()) {
     // Chrome on Linux has the API but no graphics card behind it until it is started with Vulkan.
-    throw new Error(/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)
-      ? 'Chrome on Linux needs two settings to run the game. Close Chrome, then start it with: google-chrome --enable-features=Vulkan --use-angle=vulkan'
+    const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+    if (linux) {
+      document.getElementById('here').textContent = location.origin + location.pathname;
+      document.getElementById('linux').hidden = false;
+    }
+    throw new Error(linux
+      ? 'Chrome on Linux can’t use this computer’s graphics card yet. These two steps usually fix it.'
       : 'The browser can’t use this computer’s graphics card. Turn on “Use graphics acceleration when available” in the browser’s settings, restart it and update the graphics driver.');
   }
   say('Loading the game… the first time takes a little longer.');

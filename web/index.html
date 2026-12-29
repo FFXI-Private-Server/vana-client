@@ -17,6 +17,8 @@ html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font:
 #wait button { font: inherit; font-weight: 700; padding: 10px 24px; margin: 12px 8px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
 #wait button:hover { background: #ffe09a; }
 #wait a { color: #ffe4a0; }
+#linux { max-width: 44rem; }
+#linux pre { margin: 12px 0; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; background: #060b1f; border: 1px solid #3a4a80; border-radius: 5px; user-select: all; }
 </style>
 </head>
 <body>
@@ -28,6 +30,14 @@ html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font:
 <p><button id="go" autofocus>Play online</button> <a href="/download">Install instead</a></p>
 </div>
 <span id="say" role="status"></span>
+<div id="linux" hidden>
+<p>1. Install the graphics driver. Open a terminal and run:</p>
+<pre>sudo apt update &amp;&amp; sudo apt install mesa-vulkan-drivers vulkan-tools</pre>
+<p>2. Close Chrome completely and start it with these settings. Copy both lines into the terminal, because this page closes too:</p>
+<pre>pkill chrome
+google-chrome --enable-features=Vulkan --use-angle=vulkan <span id="here"></span></pre>
+<p>Still not working? <a href="/download">Install the game</a> instead. It is also much faster.</p>
+</div>
 </div>
 <script type="module" src="play.js"></script>
 </body>
