@@ -2231,6 +2231,35 @@ pub(super) fn look(w: &World) -> Option<Look> {
     })
 }
 
+/// Not retail: the sorts the open category has, for buttons over its list: (type, label, on). Without a saved one the
+/// server's own order is by level.
+pub(super) fn sorts(w: &World) -> Vec<(u8, &'static str, bool)> {
+    let Some(a) = w.auction.as_ref() else { return Vec::new() };
+    let types: &[(u8, &'static str)] = match sort_kind(a.cat) {
+        0 => &[(2, "Level"), (5, "Damage"), (6, "Delay")],
+        1 => &[(2, "Level"), (7, "Defense"), (8, "Resistance")],
+        _ => &[(9, "Name")],
+    };
+    let first = a.sorts.of(a.cat).first().map(|b| b & 0xf);
+    types.iter().map(|&(ty, name)| (ty, name, first.map_or(ty == 2, |f| f == ty))).collect()
+}
+
+/// One of `sorts` picked: the category's only sort from here on (Name: off again when it was on), and the list anew.
+pub(super) fn set_sort(w: &mut World, ty: u8) {
+    let Some(mut a) = w.auction.take() else { return };
+    if a.top() == Some(Layer::List) && !a.busy() && !w.bid.pending {
+        let was = a.sorts.of(a.cat).first().is_some_and(|b| b & 0xf == ty);
+        a.sorts.clear(a.cat);
+        if !(was && ty == 9) {
+            a.sorts.add(a.cat, ty);
+        }
+        a.rebuild();
+        a.requery(w);
+        w.sounds.push(Ui::Select as u32);
+    }
+    w.auction = Some(a);
+}
+
 /// The top menu's cursor onto `sel` while it has the keys. True when it moved.
 pub(super) fn set_menu(w: &mut World, sel: u16) -> bool {
     let Some(a) = w.auction.as_mut().filter(|a| a.money.is_none() && a.shopsell.is_none()) else { return false };
