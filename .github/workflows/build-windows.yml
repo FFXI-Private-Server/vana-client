@@ -1,0 +1,57 @@
+# The Windows release binaries. On its own, so a change here or a failure rebuilds nothing else; release-builds.yml
+# starts it with the others.
+name: Build Windows
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ffxi-online]
+    paths:
+      - .github/workflows/build-windows.yml
+  pull_request:
+    paths:
+      - .github/workflows/build-windows.yml
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows x86_64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+      # RUSTFLAGS replaces .cargo/config.toml's, so the static C runtime is asked for here too: no VC++ redistributable.
+      - name: Build
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-cpu=x86-64-v2 -C target-feature=+crt-static
+        run: cargo build --profile dist --locked --target x86_64-pc-windows-msvc
+      - name: Check
+        shell: bash
+        run: |
+          exe=target/x86_64-pc-windows-msvc/dist/vana-client.exe
+          objdump="$(rustc --print sysroot)/lib/rustlib/x86_64-pc-windows-msvc/bin/llvm-objdump.exe"
+          test -x "$objdump"
+          imports="$("$objdump" -p "$exe")"
+          echo "$imports" | grep -q "DLL Name:" || { echo "llvm-objdump listed no imports" >&2; exit 1; }
+          if echo "$imports" | grep -iE "DLL Name: (vcruntime|msvcp|api-ms-win-crt)"; then
+            echo "the exe needs the VC++ runtime" >&2
+            exit 1
+          fi
+          "$exe" --version
+          mkdir -p target/assets
+          cp "$exe" target/assets/vana-client-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vana-client-windows-x86_64.exe
+          path: target/assets/vana-client-windows-x86_64.exe
+          if-no-files-found: error

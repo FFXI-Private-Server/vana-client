@@ -1,0 +1,58 @@
+# The macOS release binaries. On its own, so a change here or a failure rebuilds nothing else; release-builds.yml
+# starts it with the others.
+name: Build macOS
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ffxi-online]
+    paths:
+      - .github/workflows/build-macos.yml
+  pull_request:
+    paths:
+      - .github/workflows/build-macos.yml
+
+concurrency:
+  group: build-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [aarch64, x86_64]
+    # Both on Intel: GitHub is short of arm64 Macs, and jobs for them were given up unrun.
+    runs-on: macos-15-intel
+    env:
+      # Big Sur, the first macOS on Apple Silicon.
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.arch }}-apple-darwin
+      - name: Build
+        env:
+          RUSTFLAGS: ${{ matrix.arch == 'x86_64' && '-C target-cpu=x86-64-v2' || '' }}
+        run: cargo build --profile dist --locked --target ${{ matrix.arch }}-apple-darwin
+      # Apple Silicon runs only signed code: the linker signs ad hoc; check that it did. Only the Intel binary can be
+      # started here.
+      - name: Check
+        run: |
+          bin=target/${{ matrix.arch }}-apple-darwin/dist/vana-client
+          file "$bin"
+          codesign --verify --verbose "$bin" || [ "${{ matrix.arch }}" = x86_64 ]
+          [ "${{ matrix.arch }}" = aarch64 ] || "$bin" --version
+          mkdir -p target/assets
+          cp "$bin" target/assets/vana-client-macos-${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vana-client-macos-${{ matrix.arch }}
+          path: target/assets/vana-client-macos-${{ matrix.arch }}
+          if-no-files-found: error

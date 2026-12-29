@@ -1,0 +1,49 @@
+# The Linux release binaries. On its own, so a change here or a failure rebuilds nothing else; release-builds.yml
+# starts it with the others.
+name: Build Linux
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [ffxi-online]
+    paths:
+      - .github/workflows/build-linux.yml
+      - release/build-linux.sh
+  pull_request:
+    paths:
+      - .github/workflows/build-linux.yml
+      - release/build-linux.sh
+
+concurrency:
+  group: build-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # In the Steam Runtime's SDK (glibc 2.31: every current distro).
+      - name: Build
+        env:
+          VANA_CPUSET: ""
+        run: release/build-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vana-client-linux-${{ matrix.arch }}
+          path: target/assets/vana-client-linux-${{ matrix.arch }}
+          if-no-files-found: error
