@@ -3,20 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Play FFXI Online in your browser (beta)</title>
+<title>Play FFXI Online in your browser (alpha)</title>
 <meta name="description" content="Play Final Fantasy XI on the FFXI Online server in your browser. Nothing to install.">
 <link rel="icon" href="/favicon.ico">
 <style>
 html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font: 16px/1.5 system-ui, sans-serif; overflow: hidden; }
-#game { display: block; width: 100vw; height: 100vh; outline: none; }
+/* The page decides the size, whatever the client asks for: it follows the browser window. */
+#game { display: block; width: 100% !important; height: 100% !important; outline: none; }
 #wait { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #0b1330; padding: 24px; }
 #wait[hidden] { display: none; }
 #wait b { font-size: 22px; color: #ffe4a0; }
+#wait p { max-width: 34rem; margin: 12px auto; }
+#wait button { font: inherit; font-weight: 700; padding: 10px 24px; margin: 12px 8px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
+#wait button:hover { background: #ffe09a; }
+#wait a { color: #ffe4a0; }
 </style>
 </head>
 <body>
 <canvas id="game" tabindex="0"></canvas>
-<div id="wait" role="status"><b>FFXI Online <small>beta</small></b><span id="say">Loading the game…</span></div>
+<div id="wait">
+<b>FFXI Online <small>alpha</small></b>
+<div id="ask">
+<p>This is an alpha release, and it is much slower than installing the game on your computer. We recommend <a href="/download">installing it</a>, but try it out online!</p>
+<p><button id="go" autofocus>Play online</button> <a href="/download">Install instead</a></p>
+</div>
+<span id="say" role="status"></span>
+</div>
 <script type="module" src="play.js"></script>
 </body>
 </html>

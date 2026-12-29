@@ -94,4 +94,9 @@ async function start() {
   document.getElementById('game').focus();
 }
 
-start().catch((e) => { console.error(e); say(e.message || String(e)); });
+// Nothing is fetched before the player has read what this is. The click also lets the page play sound.
+document.getElementById('go').onclick = () => {
+  document.getElementById('ask').hidden = true;
+  say('Loading the game…');
+  start().catch((e) => { console.error(e); say(e.message || String(e)); });
+};

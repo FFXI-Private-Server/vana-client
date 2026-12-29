@@ -9811,6 +9811,11 @@ impl App {
     /// would set the window back.
     fn request_size(&self, gfx: &mut Gfx) {
         let Some((want, frames)) = self.size_pin.get() else { return };
+        // In a browser the page sets the size (web/index.html).
+        if cfg!(target_arch = "wasm32") {
+            self.size_pin.set(None);
+            return;
+        }
         if frames > 0 {
             self.size_pin.set(Some((want, frames - 1)));
             return;
@@ -22067,7 +22072,7 @@ impl ApplicationHandler for App {
             // Onto a monitor of another scale a window keeps its resolution in pixels (winit would scale 2560 wide to
             // 5120 at 200%); full screen keeps the monitor's size.
             WindowEvent::ScaleFactorChanged { scale_factor, mut inner_size_writer } => {
-                if gfx.window.fullscreen().is_none() {
+                if gfx.window.fullscreen().is_none() && !cfg!(target_arch = "wasm32") {
                     let [w, h] = if self.first_run.is_some() { firstrun::WINDOW } else { self.cfg.window_size() };
                     log::info!("window: scale factor {scale_factor}, keeping {w}x{h}");
                     let _ = inner_size_writer.request_inner_size(winit::dpi::PhysicalSize::new(w, h));
