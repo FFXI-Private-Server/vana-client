@@ -2487,8 +2487,8 @@ pub fn draw(p: &mut Panels, w: &mut World) {
     let follow = m.moved(
         "config page",
         (entry * 1_000_000 + c.m_sub.map_or(0, |k| (k + 1) * 100_000) + at)
-            ^ find.as_ref().map_or(0, |f| (f.len() + 1) << 40)
-            ^ (c.m_retail as usize) << 50,
+            ^ find.as_ref().map_or(0, |f| (f.len() + 1).rotate_left(usize::BITS * 5 / 8))
+            ^ (c.m_retail as usize).rotate_left(usize::BITS * 25 / 32),
     );
     let (keys, ask) = (c.m_keys, c.extra.ask_keys);
     let (mut click, mut pick, mut hover) = (None, None, None);

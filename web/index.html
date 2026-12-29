@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FFXI Online</title>
+<style>
+html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font: 16px/1.5 system-ui, sans-serif; overflow: hidden; }
+#game { display: block; width: 100vw; height: 100vh; outline: none; }
+#wait { position: fixed; inset: 0; display: grid; place-content: center; text-align: center; background: #0b1330; padding: 24px; }
+#wait[hidden] { display: none; }
+#wait b { font-size: 22px; color: #ffe4a0; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="wait" role="status"><b>FFXI Online</b><span id="say">Loading the game…</span></div>
+<script type="module" src="play.js"></script>
+</body>
+</html>

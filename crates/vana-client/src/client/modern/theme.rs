@@ -2,6 +2,7 @@
 //! palette, fonts, sizes, chrome styles, sprite overrides), the production pack v2 (assets/modern: manifest.json with
 //! logical sizes and nine-slice insets, 2x atlases), the window frames built from it, and the bundled OFL fonts.
 
+use crate::paths::OnDisk as _;
 use egui::{
     Color32, ColorImage, Context, FontData, FontDefinitions, FontFamily, Rect, TextureHandle, TextureId,
     TextureOptions, Vec2, pos2, vec2,
@@ -236,7 +237,7 @@ pub fn themes_dir() -> PathBuf {
 /// A disk theme's file in `d` by name, in any case.
 fn disk_file(d: &Path, name: &str) -> Option<PathBuf> {
     let name = names_in(d).into_iter().find(|n| n.eq_ignore_ascii_case(name))?;
-    [d.join(&name).join("theme.toml"), d.join(format!("{name}.toml"))].into_iter().find(|p| p.is_file())
+    [d.join(&name).join("theme.toml"), d.join(format!("{name}.toml"))].into_iter().find(|p| p.file_there())
 }
 
 /// Every theme's name: the built-in ones, then those on disk by name.
@@ -253,7 +254,7 @@ fn names_in(d: &Path) -> Vec<String> {
         .flatten()
         .filter_map(|e| {
             let p = e.path();
-            let (name, folder) = if p.is_dir() && p.join("theme.toml").is_file() {
+            let (name, folder) = if p.dir_there() && p.join("theme.toml").file_there() {
                 (p.file_name()?.to_str()?.to_string(), true)
             } else if p.extension().is_some_and(|x| x == "toml") {
                 (p.file_stem()?.to_str()?.to_string(), false)
@@ -814,7 +815,7 @@ const CJK: [(&str, u32); 13] = [
 fn cjk_font() -> Option<Arc<FontData>> {
     static FONT: std::sync::OnceLock<Option<Arc<FontData>>> = std::sync::OnceLock::new();
     FONT.get_or_init(|| {
-        let (path, index) = CJK.iter().find(|(p, _)| std::path::Path::new(p).is_file())?;
+        let (path, index) = CJK.iter().find(|(p, _)| std::path::Path::new(p).file_there())?;
         let bytes = std::fs::read(path).map_err(|e| log::warn!("CJK font {path}: {e}")).ok()?;
         log::info!("modern UI: Japanese glyphs from {path}");
         let mut f = FontData::from_owned(bytes);

@@ -267,6 +267,10 @@ pub(super) struct Stats {
 impl Vm {
     pub fn new(manifest: Manifest, dir: PathBuf, src: Source) -> mlua::Result<Self> {
         // The base library always loads; no io, os, package or debug.
+        // The browser build links no Lua yet.
+        if cfg!(target_arch = "wasm32") {
+            return Err(mlua::Error::runtime("mods don't run in a browser yet"));
+        }
         let lua = Lua::new_with(
             StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE | StdLib::OS,
             LuaOptions::default(),

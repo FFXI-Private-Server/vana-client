@@ -584,6 +584,7 @@ fn resolve(s: &str) -> Option<SocketAddrV4> {
 }
 
 /// The beacon port, shared by every client on this computer, in the group.
+#[cfg(not(target_arch = "wasm32"))]
 fn discovery_socket(port: u16) -> std::io::Result<UdpSocket> {
     use socket2::{Domain, Protocol, Socket, Type};
     let s = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))?;
@@ -596,6 +597,11 @@ fn discovery_socket(port: u16) -> std::io::Result<UdpSocket> {
     let u: UdpSocket = s.into();
     u.set_read_timeout(Some(Duration::from_millis(200)))?;
     Ok(u)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn discovery_socket(_: u16) -> std::io::Result<UdpSocket> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 fn listen(shared: Arc<Shared>, sock: UdpSocket) {

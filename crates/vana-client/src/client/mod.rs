@@ -200,6 +200,7 @@ use crate::dat::character::{Character as Model, Look};
 use crate::dat::{DatIndex, zone};
 use crate::net::auth::{self, Command, Reply, Request};
 use crate::net::lobby::{Character, LEAVES_LOBBY, Lobby, MapLogin, NAME_REFUSALS, NewCharacter};
+use crate::paths::OnDisk as _;
 use crate::render::{Camera, Gpu, ZoneRenderer, depth_view};
 use anyhow::Result;
 use game_ui::{GREY, GameUi, GameUiData, WHITE, YELLOW};
@@ -9505,7 +9506,9 @@ impl App {
         let _ = updater::exe();
         // A test drive checks for updates only with FFXI_UPDATE_CHECK set.
         let drive_checks = drive.login.is_none() || std::env::var_os("FFXI_UPDATE_CHECK").is_some();
-        let updates = (drive_checks && cfg.ffxi_dir().join("VTABLE.DAT").is_file()).then(|| {
+        // The site always serves the current client and files.
+        let drive_checks = drive_checks && !cfg!(target_arch = "wasm32");
+        let updates = (drive_checks && cfg.ffxi_dir().join("VTABLE.DAT").file_there()).then(|| {
             updater::tidy();
             updater::start(cfg.ffxi_dir(), uses_playonline(&cfg))
         });
@@ -21909,6 +21912,8 @@ impl ApplicationHandler for App {
             let attrs = WindowAttributesExtWayland::with_name(attrs, crate::brand::APP_ID, crate::brand::APP_ID);
             WindowAttributesExtX11::with_name(attrs, crate::brand::APP_ID, crate::brand::APP_ID)
         };
+        #[cfg(target_arch = "wasm32")]
+        let attrs = winit::platform::web::WindowAttributesExtWebSys::with_canvas(attrs, crate::render::web_canvas());
         let window = Arc::new(event_loop.create_window(attrs).expect("creating the window"));
         #[cfg(windows)]
         windpi::keep_size(&window);
@@ -21926,6 +21931,11 @@ impl ApplicationHandler for App {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(Box::new(
             event_loop.owned_display_handle(),
         )));
+        #[cfg(target_arch = "wasm32")]
+        let instance = {
+            drop(instance);
+            crate::render::web_instance()
+        };
         let surface = instance.create_surface(window.clone()).expect("creating the surface");
         self.gpus = crate::render::adapter_names(&instance, Some(&surface));
         let gpu = Gpu::with_adapter(instance, Some(&surface), &self.cfg.gpu).expect("opening the GPU");
@@ -22560,6 +22570,12 @@ fn arrows_take_shift(w: &World) -> bool {
 /// A '-' key press among the events (egui maps the numpad's minus to Key::Minus too).
 fn minus_pressed(events: &[egui::Event]) -> bool {
     events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Minus, pressed: true, .. }))
+}
+
+/// The browser's client, for the event loop it hands over to (web.rs).
+#[cfg(target_arch = "wasm32")]
+pub fn web_app(cfg: Config) -> impl ApplicationHandler {
+    App::new(cfg, Drive::default())
 }
 
 pub fn run(cfg: Config, drive: Drive) -> Result<()> {

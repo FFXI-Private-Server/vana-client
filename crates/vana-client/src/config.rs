@@ -1,5 +1,6 @@
 //! Persisted settings and the app's data locations.
 
+use crate::paths::OnDisk as _;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -781,7 +782,7 @@ pub fn mods_dir() -> PathBuf {
         return PathBuf::from(d);
     }
     match std::env::var_os("FFXI_CONFIG").map(|p| PathBuf::from(p).with_file_name("mods")) {
-        Some(d) if d.is_dir() => d,
+        Some(d) if d.dir_there() => d,
         _ => data_dir().join("mods"),
     }
 }
@@ -791,7 +792,13 @@ pub fn enabled_mod_dirs() -> Vec<PathBuf> {
     if std::env::var_os("FFXI_NO_MODS").is_some() {
         return Vec::new();
     }
-    Config::load().mods.iter().filter(|m| m.enabled).map(|m| mods_dir().join(&m.name)).filter(|d| d.is_dir()).collect()
+    Config::load()
+        .mods
+        .iter()
+        .filter(|m| m.enabled)
+        .map(|m| mods_dir().join(&m.name))
+        .filter(|d| d.dir_there())
+        .collect()
 }
 
 /// Merged overlay DATs (rebuilt when a source changes).
@@ -895,7 +902,7 @@ impl Default for Config {
             cam_keys_y: 0,
             auto_sort: 0,
             mods: Vec::new(),
-            modern_ui: false,
+            modern_ui: true,
             modern_scale: 60,
             modern_opacity: 0.85,
             modern_theme: DEFAULT_THEME.into(),
@@ -937,11 +944,11 @@ impl Default for Config {
 /// What a "FINAL FANTASY XI" folder lacks of the files a login reads first (its file tables, FFXiMain.dll); none:
 /// it can be a server's game folder.
 pub fn game_files_missing(ffxi_dir: &std::path::Path) -> Option<&'static str> {
-    if !ffxi_dir.join("VTABLE.DAT").is_file() {
+    if !ffxi_dir.join("VTABLE.DAT").file_there() {
         Some("VTABLE.DAT")
-    } else if !ffxi_dir.join("FTABLE.DAT").is_file() {
+    } else if !ffxi_dir.join("FTABLE.DAT").file_there() {
         Some("FTABLE.DAT")
-    } else if !crate::dat::ffximain(ffxi_dir).is_file() {
+    } else if !crate::dat::ffximain(ffxi_dir).file_there() {
         Some("FFXiMain.dll")
     } else {
         None

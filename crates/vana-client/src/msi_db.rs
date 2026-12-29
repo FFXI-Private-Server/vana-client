@@ -54,7 +54,8 @@ pub fn long_name(name: &str) -> &str {
 
 impl Database {
     pub fn open(path: &Path) -> Result<(Self, msi::Package<std::fs::File>)> {
-        let mut pkg = msi::open(path).with_context(|| format!("opening {}", path.display()))?;
+        let mut pkg =
+            msi::Package::open(std::fs::File::open(path)?).with_context(|| format!("opening {}", path.display()))?;
         let mut rows = |table: &str| -> Result<Vec<msi::Row>> {
             if !pkg.has_table(table) {
                 return Ok(Vec::new());

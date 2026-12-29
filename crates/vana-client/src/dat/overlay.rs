@@ -5,6 +5,7 @@
 //! years ago. A file that is not a chunk container is replaced whole. Merged files are cached, keyed by every source's
 //! size and time.
 
+use crate::paths::OnDisk as _;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -74,7 +75,7 @@ impl Overlays {
 
     /// A game-root file (cursors and the like) from the highest-priority mod that has it.
     pub fn root_file(&self, name: &str) -> Option<PathBuf> {
-        self.dirs.iter().map(|d| d.join(name)).find(|p| p.is_file())
+        self.dirs.iter().map(|d| d.join(name)).find(|p| p.file_there())
     }
 
     /// The file to read for `id`: a merged build in the cache, a mod's whole file, or None (stock).

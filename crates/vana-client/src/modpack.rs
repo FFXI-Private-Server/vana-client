@@ -334,6 +334,9 @@ fn read_member(path: &Path, name: &str) -> Result<Vec<u8>> {
         Kind::Zip => {
             zip::ZipArchive::new(std::fs::File::open(path)?)?.by_name(name)?.read_to_end(&mut out)?;
         }
+        #[cfg(target_arch = "wasm32")]
+        Kind::SevenZ | Kind::Rar => bail!("this archive can't be opened in a browser"),
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::SevenZ => {
             let mut r = sevenz_rust2::ArchiveReader::new(std::fs::File::open(path)?, sevenz_rust2::Password::empty())
                 .map_err(|e| anyhow!("{e}"))?;
@@ -347,6 +350,7 @@ fn read_member(path: &Path, name: &str) -> Result<Vec<u8>> {
             })
             .map_err(|e| anyhow!("{e}"))?;
         }
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::Rar => {
             let mut a = unrar::Archive::new(path).open_for_processing()?;
             while let Some(h) = a.read_header()? {
@@ -372,10 +376,14 @@ fn members(path: &Path) -> Result<Vec<(String, u64)>> {
                 })
                 .collect()
         }
+        #[cfg(target_arch = "wasm32")]
+        Kind::SevenZ | Kind::Rar => bail!("this archive can't be opened in a browser"),
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::SevenZ => {
             let a = sevenz_rust2::Archive::open(path).map_err(|e| anyhow!("{e}"))?;
             Ok(a.files.iter().filter(|f| !f.is_directory()).map(|f| (f.name().to_string(), f.size())).collect())
         }
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::Rar => {
             let mut out = Vec::new();
             for e in unrar::Archive::new(path).open_for_listing()? {
@@ -551,6 +559,9 @@ pub fn unpack(pack: &Pack, work: &Path, step: &mut dyn FnMut(u64, u64)) -> Resul
                 }
             }
         }
+        #[cfg(target_arch = "wasm32")]
+        Kind::SevenZ | Kind::Rar => bail!("this archive can't be opened in a browser"),
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::SevenZ => {
             let mut r =
                 sevenz_rust2::ArchiveReader::new(std::fs::File::open(&pack.path)?, sevenz_rust2::Password::empty())
@@ -577,6 +588,7 @@ pub fn unpack(pack: &Pack, work: &Path, step: &mut dyn FnMut(u64, u64)) -> Resul
                 return Err(e);
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
         Kind::Rar => {
             let mut a = unrar::Archive::new(&pack.path).open_for_processing()?;
             while let Some(h) = a.read_header()? {

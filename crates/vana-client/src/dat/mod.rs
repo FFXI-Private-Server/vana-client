@@ -1,6 +1,7 @@
 //! The game's file system: numeric file ids mapped to ROM*/dir/file.DAT, and the chunk
 //! container most DATs use.
 
+use crate::paths::OnDisk as _;
 use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
@@ -15,7 +16,7 @@ pub fn own_ffximain(ffxi_dir: &Path) -> PathBuf {
 /// The FFXiMain.dll the client reads: that install's copy, else the game folder's.
 pub fn ffximain(ffxi_dir: &Path) -> PathBuf {
     let own = own_ffximain(ffxi_dir);
-    if own.is_file() { own } else { ffxi_dir.join("FFXiMain.dll") }
+    if own.file_there() { own } else { ffxi_dir.join("FFXiMain.dll") }
 }
 
 /// The game folder a login uses (Client::game_data sets it as it opens that folder's files); none yet: the config's.
@@ -92,7 +93,7 @@ impl DatIndex {
                 (ffxi_dir.join(format!("ROM{rom}")), rom.to_string())
             };
             let vpath = dir.join(format!("VTABLE{suffix}.DAT"));
-            if !vpath.exists() {
+            if !vpath.there() {
                 continue;
             }
             let v = std::fs::read(&vpath)?;
@@ -209,7 +210,7 @@ pub fn installed_mask(rom: impl Fn(u32) -> bool) -> u32 {
 pub fn installed(ffxi_dir: &Path) -> u32 {
     installed_mask(|n| {
         let d = ffxi_dir.join(format!("ROM{n}"));
-        d.join(format!("VTABLE{n}.DAT")).is_file() && d.join(format!("FTABLE{n}.DAT")).is_file()
+        d.join(format!("VTABLE{n}.DAT")).file_there() && d.join(format!("FTABLE{n}.DAT")).file_there()
     })
 }
 

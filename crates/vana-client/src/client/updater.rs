@@ -170,12 +170,19 @@ pub fn start(root: PathBuf, playonline: bool) -> Shared {
     s
 }
 
+/// Not in a browser: ureq has no sockets or clock there, and nothing is installed from the page.
+fn online() -> Result<()> {
+    anyhow::ensure!(!cfg!(target_arch = "wasm32"), "not available in a browser");
+    Ok(())
+}
+
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().user_agent(concat!("vana-client/", env!("CARGO_PKG_VERSION"))).build().into()
 }
 
 /// A GitHub API answer's text.
 pub(super) fn get_text(url: &str) -> Result<String> {
+    online()?;
     Ok(agent()
         .get(url)
         .header("Accept", "application/vnd.github+json")
@@ -187,6 +194,7 @@ pub(super) fn get_text(url: &str) -> Result<String> {
 
 /// The latest GitHub release and this platform's asset in it (None: no release, or no such asset).
 fn latest_release() -> Result<Option<Release>> {
+    online()?;
     // VANA_RELEASE_API: another endpoint for the test drives (a local mock of the GitHub answer).
     let url = std::env::var("VANA_RELEASE_API")
         .unwrap_or_else(|_| format!("https://api.github.com/repos/{RELEASE_REPO}/releases/latest"));
@@ -221,6 +229,7 @@ fn signed_by(key: &str, text: &str, sig: &[u8]) -> bool {
 /// The release tagged `tag`: its asset `name` and that asset's signature, as (url, size, sig url); None when there is
 /// no such release or asset (an older release without it).
 pub(super) fn tagged_asset(tag: &str, name: &str) -> Result<Option<(String, u64, Option<String>)>> {
+    online()?;
     let url = format!("https://api.github.com/repos/{RELEASE_REPO}/releases/tags/{tag}");
     let mut resp = match agent().get(&url).header("Accept", "application/vnd.github+json").call() {
         Ok(r) => r,
@@ -236,6 +245,7 @@ pub(super) fn tagged_asset(tag: &str, name: &str) -> Result<Option<(String, u64,
 
 /// `file` (asset `name` of release `tag`) is signed by the release key: the signature at `sig_url` checked.
 pub(super) fn signed_asset(tag: &str, name: &str, file: &[u8], sig_url: &str) -> Result<bool> {
+    online()?;
     let sig = agent()
         .get(sig_url)
         .call()
@@ -249,6 +259,7 @@ pub(super) fn signed_asset(tag: &str, name: &str, file: &[u8], sig_url: &str) ->
 
 /// A downloaded binary checked against its release's signature before it is installed; one that fails is removed.
 fn verify(r: &Release, file: &Path) -> Result<()> {
+    online()?;
     let url = r.sig_url.as_ref().with_context(|| format!("release {} is not signed", r.tag))?;
     let sig =
         agent().get(url).call().with_context(|| url.clone())?.body_mut().with_config().limit(1024).read_to_vec()?;
@@ -308,6 +319,7 @@ pub fn newer(tag: &str, current: &str) -> bool {
 
 /// Downloads `url` to `dest` (through `dest.part`, resumed when one is there), reporting (bytes, total).
 pub fn download(url: &str, dest: &Path, progress: &dyn Fn(u64, u64)) -> Result<()> {
+    online()?;
     let part = PathBuf::from(format!("{}.part", dest.display()));
     let have = std::fs::metadata(&part).map_or(0, |m| m.len());
     let mut req = agent().get(url);

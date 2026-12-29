@@ -1,6 +1,10 @@
 // Windows release builds open no console window; main() attaches to the parent one when started from a terminal.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+/// In a browser: std with files over HTTP, web workers as threads and the browser's clocks (crates/webstd).
+#[cfg(target_arch = "wasm32")]
+extern crate webstd as std;
+
 mod audio;
 mod brand;
 mod cabx;
@@ -22,6 +26,7 @@ mod itemshot;
 mod mpeg1;
 mod padreg;
 mod patch;
+mod paths;
 mod poldic;
 
 /// unrar_sys's build script picks its sources by the host (`cfg!(windows)`), so a MinGW cross build from Linux
@@ -55,6 +60,8 @@ mod sounddump;
 mod texpack;
 mod uishot;
 mod voice;
+#[cfg(target_arch = "wasm32")]
+mod web;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -1316,6 +1323,11 @@ impl std::io::Write for Tee {
     }
 }
 
+/// The page starts the client (web.rs); this runs in every worker too, so it does nothing.
+#[cfg(target_arch = "wasm32")]
+fn main() {}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<()> {
     #[cfg(windows)]
     unsafe {

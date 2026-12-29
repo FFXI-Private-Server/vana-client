@@ -162,6 +162,9 @@ fn adapter_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
 
 /// The GPUs that can draw to `surface` (or any, headless), by name.
 pub fn adapter_names(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>) -> Vec<String> {
+    if cfg!(target_arch = "wasm32") {
+        return Vec::new();
+    }
     let mut names: Vec<String> = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::all()))
         .into_iter()
         .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
@@ -194,6 +197,80 @@ fn preferred_backend(instance: &wgpu::Instance, surface: Option<&wgpu::Surface>)
         .min_by_key(|a| rank(a.get_info().device_type))
 }
 
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// The browser answers for a GPU only later: asked for before the client starts (prepare_web), taken by
+    /// Gpu::with_adapter.
+    static WEB: std::cell::RefCell<Option<(wgpu::Instance, wgpu::Adapter, wgpu::Device, wgpu::Queue)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The features asked of the browser's device: with_adapter's.
+#[cfg(target_arch = "wasm32")]
+pub async fn prepare_web() -> Result<()> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = instance
+        .request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..Default::default()
+        })
+        .await
+        .context("this browser offers no WebGPU")?;
+    let desc = wgpu::DeviceDescriptor {
+        required_features: adapter.features() & wanted_features(adapter.get_info().backend),
+        required_limits: wanted_limits(&adapter_limits(&adapter)),
+        ..Default::default()
+    };
+    let (device, queue) = adapter.request_device(&desc).await?;
+    WEB.with(|w| *w.borrow_mut() = Some((instance, adapter, device, queue)));
+    Ok(())
+}
+
+/// The prepared instance, for the window's surface.
+#[cfg(target_arch = "wasm32")]
+pub fn web_instance() -> wgpu::Instance {
+    WEB.with(|w| w.borrow().as_ref().expect("prepare_web ran").0.clone())
+}
+
+/// The page's canvas.
+#[cfg(target_arch = "wasm32")]
+pub fn web_canvas() -> Option<web_sys::HtmlCanvasElement> {
+    use wasm_bindgen::JsCast;
+    web_sys::window()?.document()?.get_element_by_id("game")?.dyn_into().ok()
+}
+
+/// The device features to ask for when the adapter has them, on `backend`.
+fn wanted_features(backend: wgpu::Backend) -> wgpu::Features {
+    // BC textures go up compressed when the adapter has them (zone and model DXT1 / DXT3); timestamps between
+    // passes give the F12 overlay its GPU times (render/gputime.rs); indirect draws from any instance let the
+    // scenery be culled on the GPU (render/cull.rs).
+    let mut wanted = wgpu::Features::TEXTURE_COMPRESSION_BC
+        | wgpu::Features::TIMESTAMP_QUERY
+        | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
+        | wgpu::Features::INDIRECT_FIRST_INSTANCE
+        | wgpu::Features::POLYGON_MODE_LINE
+        // The upscaler's inputs and FSR's passes: read-write storage in R8 / R16F / RG16F and others, R32F filtered,
+        // coherent storage buffers (SPD's cross-workgroup reads; render/upscale).
+        | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
+        | wgpu::Features::FLOAT32_FILTERABLE
+        | wgpu::Features::MEMORY_DECORATION_COHERENT
+        | wgpu::Features::CLEAR_TEXTURE;
+    // FFXI_NO_GPU_TIME / FFXI_NO_CULL: without the timestamps or the culling's indirect draws (driver checks).
+    if std::env::var_os("FFXI_NO_GPU_TIME").is_some() {
+        wanted.remove(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
+    }
+    if std::env::var_os("FFXI_NO_CULL").is_some() {
+        wanted.remove(wgpu::Features::INDIRECT_FIRST_INSTANCE);
+    }
+    // Not BC on GL: wgpu's GL backend drops a compressed copy from a buffer whose rows are padded (it passes the
+    // padded size to glCompressedTexSubImage2D), so the GPU-made mips of BC textures (render/mipgen.rs) would
+    // stay black. GL takes the RGBA path instead.
+    if backend == wgpu::Backend::Gl {
+        wanted.remove(wgpu::Features::TEXTURE_COMPRESSION_BC);
+    }
+    wanted
+}
+
 impl Gpu {
     pub fn new(instance: wgpu::Instance, surface: Option<&wgpu::Surface>) -> Result<Self> {
         Self::with_adapter(instance, surface, "")
@@ -214,6 +291,8 @@ impl Gpu {
         if !preferred.is_empty() && named.is_none() {
             log::warn!("GPU {preferred:?} not found or can't drive the window; using the default");
         }
+        #[cfg(target_arch = "wasm32")]
+        let named = named.or_else(|| WEB.with(|w| w.borrow().as_ref().map(|w| w.1.clone())));
         let first_pick = match named.or_else(|| preferred_backend(&instance, surface)) {
             Some(a) => a,
             None => pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
@@ -252,33 +331,7 @@ impl Gpu {
         };
         let info = adapter.get_info();
         log::info!("GPU: {} ({:?}, {:?})", info.name, info.backend, info.device_type);
-        // BC textures go up compressed when the adapter has them (zone and model DXT1 / DXT3); timestamps between
-        // passes give the F12 overlay its GPU times (render/gputime.rs); indirect draws from any instance let the
-        // scenery be culled on the GPU (render/cull.rs).
-        let mut wanted = wgpu::Features::TEXTURE_COMPRESSION_BC
-            | wgpu::Features::TIMESTAMP_QUERY
-            | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS
-            | wgpu::Features::INDIRECT_FIRST_INSTANCE
-            | wgpu::Features::POLYGON_MODE_LINE
-            // The upscaler's inputs and FSR's passes: read-write storage in R8 / R16F / RG16F and others, R32F filtered,
-            // coherent storage buffers (SPD's cross-workgroup reads; render/upscale).
-            | wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
-            | wgpu::Features::FLOAT32_FILTERABLE
-            | wgpu::Features::MEMORY_DECORATION_COHERENT
-            | wgpu::Features::CLEAR_TEXTURE;
-        // FFXI_NO_GPU_TIME / FFXI_NO_CULL: without the timestamps or the culling's indirect draws (driver checks).
-        if std::env::var_os("FFXI_NO_GPU_TIME").is_some() {
-            wanted.remove(wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS);
-        }
-        if std::env::var_os("FFXI_NO_CULL").is_some() {
-            wanted.remove(wgpu::Features::INDIRECT_FIRST_INSTANCE);
-        }
-        // Not BC on GL: wgpu's GL backend drops a compressed copy from a buffer whose rows are padded (it passes the
-        // padded size to glCompressedTexSubImage2D), so the GPU-made mips of BC textures (render/mipgen.rs) would
-        // stay black. GL takes the RGBA path instead.
-        if info.backend == wgpu::Backend::Gl {
-            wanted.remove(wgpu::Features::TEXTURE_COMPRESSION_BC);
-        }
+        let wanted = wanted_features(info.backend);
         let required_features = adapter.features() & wanted;
         log::info!("device features {required_features:?}");
         BC.store(
@@ -300,6 +353,12 @@ impl Gpu {
             anyhow::bail!("{} ({:?}) can't run the client: {}", info.name, info.backend, short.join("; "));
         }
         let desc = wgpu::DeviceDescriptor { required_features, required_limits, ..Default::default() };
+        #[cfg(target_arch = "wasm32")]
+        let (device, queue) = {
+            let _ = &desc;
+            WEB.with(|w| w.borrow().as_ref().map(|w| (w.2.clone(), w.3.clone()))).context("prepare_web did not run")?
+        };
+        #[cfg(not(target_arch = "wasm32"))]
         let (device, queue) = match neural_device(&adapter, &desc) {
             Some(made) => made,
             None => pollster::block_on(adapter.request_device(&desc))?,
@@ -336,7 +395,7 @@ impl Gpu {
     /// Makes the shared pipelines on a worker thread, so no frame compiles them later.
     pub fn warm(&self, formats: &[wgpu::TextureFormat]) {
         let (pipes, formats) = (self.pipes.clone(), formats.to_vec());
-        std::thread::spawn(move || {
+        let make = move || {
             let t = std::time::Instant::now();
             pipes.mips();
             pipes.anim();
@@ -345,7 +404,12 @@ impl Gpu {
                 pipes.zone(f);
             }
             log::info!("pipelines ready in {:.0} ms", t.elapsed().as_secs_f32() * 1000.0);
-        });
+        };
+        // A browser compiles them on its own threads and keeps GPU objects to the main one.
+        #[cfg(target_arch = "wasm32")]
+        make();
+        #[cfg(not(target_arch = "wasm32"))]
+        std::thread::spawn(make);
     }
 
     /// Records waiting mip jobs, up to `budget` level-0 texels.
