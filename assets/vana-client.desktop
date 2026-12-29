@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=vana-client
+Name=FFXI Online
 GenericName=FINAL FANTASY XI client
-Comment=Native FINAL FANTASY XI client for LandSandBoat servers
+Comment=Play on the FFXI Online server
 Exec=vana-client play
 Icon=vana-client
 Terminal=false
 Categories=Game;RolePlaying;
-StartupWMClass=vana-client
+StartupWMClass=ffxi-online

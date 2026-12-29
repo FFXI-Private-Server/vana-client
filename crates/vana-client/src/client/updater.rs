@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 /// Where releases are published.
-pub const RELEASE_REPO: &str = "lenonk/vana-client";
+pub const RELEASE_REPO: &str = crate::brand::RELEASE_REPO;
 
 /// The release asset for this platform. A build for a platform no release carries (macOS, Linux on ARM so far) finds
 /// none and is never offered another platform's binary.
@@ -512,7 +512,7 @@ impl UpdateUi {
                     let dest = exe().context("no executable path")?.with_extension("new");
                     download(&r.url, &dest, &|d, t| {
                         set(Progress {
-                            label: format!("Downloading vana-client {}", r.tag),
+                            label: format!("Downloading {} {}", crate::brand::NAME, r.tag),
                             done: d,
                             total: t.max(r.size),
                             detail: format!("{:.1} of {:.1} MB", d as f64 / 1e6, t.max(r.size) as f64 / 1e6),
@@ -521,7 +521,7 @@ impl UpdateUi {
                     verify(&r, &dest)?;
                     replace_self(&dest)?;
                     status.lock().unwrap().client = Client::Current;
-                    lines.push(format!("vana-client {} is installed; restart to use it.", r.tag));
+                    lines.push(format!("{} {} is installed; restart to use it.", crate::brand::NAME, r.tag));
                     restart = true;
                     // The notes since this version, for the restarted client to show (none if GitHub won't say).
                     let from = env!("CARGO_PKG_VERSION");
@@ -669,7 +669,7 @@ impl UpdateUi {
         match self.cursor {
             0 => "The game's data files, from the PlayOnline patch server.".into(),
             1 => "The PlayOnline Viewer's files, which a PlayOnline log-in needs current (kept, never run).".into(),
-            2 => "vana-client itself, from its latest release.".into(),
+            2 => "The client itself, from its latest release.".into(),
             UPDATE => "Download and install what is checked.".into(),
             _ => "Close this window.".into(),
         }
@@ -736,7 +736,7 @@ impl UpdateUi {
                         offered(&s, 1),
                     ),
                     (
-                        "vana-client",
+                        crate::brand::NAME,
                         match &s.client {
                             Client::Available(r) => {
                                 format!("{} to {} ({:.1} MB)", env!("CARGO_PKG_VERSION"), r.tag, r.size as f64 / 1e6)
@@ -926,7 +926,7 @@ mod tests {
     fn release_signatures() {
         use ring::signature::{Ed25519KeyPair, KeyPair};
         // release/publish.sh's text and openssl's signature by the release key check against the built-in half.
-        let sig = hex::decode("6db22e308db928bf583baf80d49e91a6573ce88302c67964811dd7f9e0bf2bfa8b00d47f8889e6789d505fe2530cbba9402206e45e29cbd91bf8ba7a3015da01").unwrap();
+        let sig = hex::decode("84ddad6ceb6ac111b4ce282e21b3921c43d468cb629a649d1201d3600cef141ab3b5947ae5a75fcf0cc88f2b71ef4dd2442fa63495ea67fbc906885e2397c101").unwrap();
         assert!(signed_by(SIGNING_KEY, &signed_text("v0.0.0-test", "vana-client-linux-x86_64", b"binary"), &sig));
         let rng = ring::rand::SystemRandom::new();
         let pair = |rng| Ed25519KeyPair::from_pkcs8(Ed25519KeyPair::generate_pkcs8(rng).unwrap().as_ref()).unwrap();

@@ -4,15 +4,9 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-/// `base`/vana-client, moved there from the project's old name (ffxi-linux) the first time.
+/// `base`/ffxi-online: not vana-client's own folder, so both clients can be installed.
 fn app_dir(base: Option<PathBuf>) -> PathBuf {
-    let base = base.unwrap_or_else(|| PathBuf::from("."));
-    let dir = base.join("vana-client");
-    let old = base.join("ffxi-linux");
-    if !dir.exists() && old.is_dir() {
-        let _ = std::fs::rename(&old, &dir);
-    }
-    dir
+    base.unwrap_or_else(|| PathBuf::from(".")).join(crate::brand::APP_ID)
 }
 
 pub fn data_dir() -> PathBuf {
@@ -845,7 +839,7 @@ impl Default for Config {
         Self {
             game_dir: data_dir().join("game"),
             installed: false,
-            server: "127.0.0.1".into(),
+            server: crate::brand::SERVER.into(),
             username: String::new(),
             pol_id: String::new(),
             logins: Vec::new(),
@@ -860,7 +854,7 @@ impl Default for Config {
             view_port: 54001,
             profile_port: 51220,
             irc_port: 51240,
-            client_version: "30261006_0".into(),
+            client_version: "30261204_0".into(),
             audio_device: String::new(),
             frame_limit: 300,
             anisotropy: 16,

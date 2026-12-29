@@ -1368,7 +1368,7 @@ fn login_window(
     } else if playonline && *focus == first + 1 {
         "Square Enix accounts are made on Square Enix's website."
     } else if *focus == upd {
-        "Update the game files or vana-client."
+        "Update the game files or the client."
     } else if *focus == trust_at {
         "With two-factor sign-in: log in once with the code, then this computer needs none until the server stops \
          trusting it."
@@ -16578,7 +16578,7 @@ impl App {
                         Some(LoginChoice::Picked(0)) => {
                             let to_pol = server_type == PLAYONLINE;
                             let blank = crate::config::SavedLogin {
-                                server: if to_pol { PLAYONLINE.into() } else { String::new() },
+                                server: if to_pol { PLAYONLINE } else { crate::brand::SERVER }.into(),
                                 ..Default::default()
                             };
                             Some(
@@ -21878,7 +21878,7 @@ impl ApplicationHandler for App {
         }
         // Hidden (and on Wayland unmapped, nothing being presented) until the title can draw. Driven test runs
         // don't ask for focus and say so in the title, so they never take the user's keyboard.
-        let title = if self.drive.driven() { "FINAL FANTASY XI [test]" } else { "FINAL FANTASY XI" };
+        let title = if self.drive.driven() { "FFXI Online [test]" } else { crate::brand::NAME };
         // No game files yet: the first-start window is a fixed size, whatever the config says.
         let bootstrap = firstrun::needed(&self.cfg.ffxi_dir());
         let [ww, wh] = if bootstrap { firstrun::WINDOW } else { self.cfg.window_size() };
@@ -21902,12 +21902,12 @@ impl ApplicationHandler for App {
             attrs = attrs.with_position(centred(m, [ww, wh]));
         }
         let attrs = attrs.with_fullscreen(full);
-        // Wayland ignores window icons: the compositor finds ours through the app id and vana-client.desktop.
+        // Wayland ignores window icons: the compositor finds ours through the app id and ffxi-online.desktop.
         #[cfg(target_os = "linux")]
         let attrs = {
             use winit::platform::{wayland::WindowAttributesExtWayland, x11::WindowAttributesExtX11};
-            let attrs = WindowAttributesExtWayland::with_name(attrs, "vana-client", "vana-client");
-            WindowAttributesExtX11::with_name(attrs, "vana-client", "vana-client")
+            let attrs = WindowAttributesExtWayland::with_name(attrs, crate::brand::APP_ID, crate::brand::APP_ID);
+            WindowAttributesExtX11::with_name(attrs, crate::brand::APP_ID, crate::brand::APP_ID)
         };
         let window = Arc::new(event_loop.create_window(attrs).expect("creating the window"));
         #[cfg(windows)]

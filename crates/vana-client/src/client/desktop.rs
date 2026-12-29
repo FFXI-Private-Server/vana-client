@@ -1,7 +1,8 @@
 //! Desktop integration on Linux (not retail): the client's copy in the data dir, the icon and the .desktop entry.
-//! Wayland ignores window icons; the compositor finds ours through the app id ("vana-client") and an entry of that
+//! Wayland ignores window icons; the compositor finds ours through the app id ("ffxi-online") and an entry of that
 //! name, so the entry is always written, hidden from menus (NoDisplay) unless a menu entry was asked for.
 
+use crate::brand::{APP_ID, NAME};
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
@@ -75,10 +76,10 @@ pub fn settle() -> Result<()> {
     }
     std::fs::create_dir_all(home.parent().context("no data directory")?)?;
     put(&exe, &home)?;
-    let menu = std::fs::read_to_string(data_home()?.join("applications/vana-client.desktop"))
+    let menu = std::fs::read_to_string(data_home()?.join(format!("applications/{APP_ID}.desktop")))
         .map_or(true, |t| !t.contains("NoDisplay=true"));
     install(menu)?;
-    if dirs::desktop_dir().is_some_and(|d| d.join("vana-client.desktop").exists()) {
+    if dirs::desktop_dir().is_some_and(|d| d.join(format!("{APP_ID}.desktop")).exists()) {
         desktop_shortcut()?;
     }
     log::info!("installed {} from {}", home.display(), exe.display());
@@ -104,8 +105,7 @@ fn entry(menu: bool) -> Result<String> {
     let home = home_exe();
     let exe = if home.is_file() { home } else { std::env::current_exe()? };
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=vana-client\nGenericName=FINAL FANTASY XI client\nComment=Native FINAL FANTASY XI client \
-         for LandSandBoat servers\nExec={}\nIcon=vana-client\nTerminal=false\nCategories=Game;RolePlaying;\nStartupWMClass=vana-client\n{}",
+        "[Desktop Entry]\nType=Application\nName={NAME}\nGenericName=FINAL FANTASY XI client\nComment=Play on the FFXI Online server\nExec={}\nIcon={APP_ID}\nTerminal=false\nCategories=Game;RolePlaying;\nStartupWMClass={APP_ID}\n{}",
         quoted(&exe),
         if menu { "" } else { "NoDisplay=true\n" }
     ))
@@ -117,11 +117,11 @@ pub fn install(menu: bool) -> Result<()> {
     for (size, png) in [(256, ICON_256), (512, ICON_512)] {
         let dir = data.join(format!("icons/hicolor/{size}x{size}/apps"));
         std::fs::create_dir_all(&dir)?;
-        std::fs::write(dir.join("vana-client.png"), png)?;
+        std::fs::write(dir.join(format!("{APP_ID}.png")), png)?;
     }
     let apps = data.join("applications");
     std::fs::create_dir_all(&apps)?;
-    std::fs::write(apps.join("vana-client.desktop"), entry(menu)?)?;
+    std::fs::write(apps.join(format!("{APP_ID}.desktop")), entry(menu)?)?;
     Ok(())
 }
 
@@ -129,7 +129,7 @@ pub fn install(menu: bool) -> Result<()> {
 pub fn desktop_shortcut() -> Result<()> {
     let dir = dirs::desktop_dir().context("no desktop directory")?;
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join("vana-client.desktop");
+    let path = dir.join(format!("{APP_ID}.desktop"));
     std::fs::write(&path, entry(true)?)?;
     #[cfg(unix)]
     {
@@ -146,7 +146,7 @@ mod tests {
     fn hidden_unless_in_the_menu() {
         let shown = super::entry(true).unwrap();
         let hidden = super::entry(false).unwrap();
-        assert!(shown.contains("StartupWMClass=vana-client") && !shown.contains("NoDisplay"));
+        assert!(shown.contains("StartupWMClass=ffxi-online") && !shown.contains("NoDisplay"));
         assert!(hidden.ends_with("NoDisplay=true\n"));
         assert!(shown.contains("Exec=\""));
     }

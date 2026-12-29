@@ -21,6 +21,19 @@ fn session_pins() -> &'static Mutex<BTreeMap<(PathBuf, String), Pin>> {
     PINS.get_or_init(Default::default)
 }
 
+/// Our own server's key, built in: its first login is checked too. An authority-signed certificate (which takes the
+/// domain) also passes, and a pin in the store (trust-server) goes before it.
+fn builtin_pin(host: &str) -> Option<Pin> {
+    (host.trim().trim_end_matches('.').eq_ignore_ascii_case(crate::brand::SERVER))
+        .then(|| Pin::Key { sha256: crate::brand::SERVER_KEY.into(), fixed: false })
+}
+
+/// The pin in force for "host:port": the store's, else this run's unsaved one, else the built-in one.
+fn held_pin(known: &KnownServers, store: &Path, key: &str) -> Option<Pin> {
+    let host = key.rsplit_once(':').map_or(key, |(h, _)| h);
+    known.0.get(key).cloned().or_else(|| session_pin(store, key)).or_else(|| builtin_pin(host))
+}
+
 fn session_pin(store: &Path, key: &str) -> Option<Pin> {
     session_pins().lock().unwrap_or_else(|e| e.into_inner()).get(&(store.to_path_buf(), key.to_string())).cloned()
 }
@@ -316,7 +329,7 @@ fn handshake(host: &str, port: u16, pin: Option<Pin>) -> Result<(std::io::Result
 /// requests it rejects as malformed.
 pub fn connect_pinned(store: &Path, host: &str, port: u16) -> Result<TlsStream> {
     let key = key(host, port);
-    let pin = KnownServers::load(store).0.get(&key).cloned().or_else(|| session_pin(store, &key));
+    let pin = held_pin(&KnownServers::load(store), store, &key);
     let (stream, seen) = handshake(host, port, pin.clone())?;
     let stream = match stream {
         Ok(s) => s,
@@ -334,6 +347,15 @@ pub fn connect_pinned(store: &Path, host: &str, port: u16) -> Result<TlsStream> 
                     show(&got.key),
                     got.authority
                 );
+                // The built-in key: trust-server can't forget it, a newer client brings the new one.
+                if builtin_pin(host).as_ref() == Some(want) {
+                    bail!(
+                        "this is not the FFXI Online server's certificate: expected {}, sent {}. Someone may be \
+                         intercepting the connection. Check https://ffxi.online for news or a newer client.",
+                        describe(want),
+                        describe(&sent)
+                    );
+                }
                 // The caller names the server.
                 bail!(
                     "the certificate changed: expected {}, sent {}. Someone may be intercepting the connection. If the \
@@ -395,7 +417,7 @@ fn record_pin(store: &Path, key: &str, was: Option<&Pin>, seen: Seen) -> Result<
     static PINNING: Mutex<()> = Mutex::new(());
     let _held = PINNING.lock().unwrap_or_else(|e| e.into_inner());
     let mut known = KnownServers::load(store);
-    let held = known.0.get(key).cloned().or_else(|| session_pin(store, key));
+    let held = held_pin(&known, store, key);
     let now = held.as_ref();
     if now != was {
         let sent =
@@ -497,6 +519,28 @@ mod tests {
     const RSA_SPKI: &[u8] = include_bytes!("testdata/rsa-spki.der");
     const EC_V1: &[u8] = include_bytes!("testdata/ec-v1.der");
     const EC_SPKI: &[u8] = include_bytes!("testdata/ec-spki.der");
+
+    /// Our server's first login is checked against the built-in key; other servers' are learned as before, and a pin
+    /// set with trust-server goes first.
+    #[test]
+    fn own_server_key_built_in() {
+        let store = std::env::temp_dir().join(format!("vana-brand-pin-{}.json", std::process::id()));
+        let _ = std::fs::remove_file(&store);
+        let mut known = KnownServers::load(&store);
+        let ours = parse_fingerprint(crate::brand::SERVER_KEY).unwrap();
+        let (good, bad) = (Seen { key: ours, authority: false }, Seen { key: [7; 32], authority: false });
+        for port in [54231, 51220] {
+            let pin = held_pin(&known, &store, &key("FFXI.online", port));
+            assert!(accepts(pin.as_ref(), good) && !accepts(pin.as_ref(), bad));
+            assert!(accepts(pin.as_ref(), Seen { key: [7; 32], authority: true }));
+            assert_eq!(learned(pin.as_ref(), good), None);
+        }
+        assert_eq!(held_pin(&known, &store, "other.example:54231"), None);
+        assert_eq!(held_pin(&known, &store, "ffxi.online.example:54231"), None);
+        let own = Pin::Key { sha256: hex::encode([7; 32]), fixed: true };
+        known.0.insert("ffxi.online:54231".into(), own.clone());
+        assert_eq!(held_pin(&known, &store, "ffxi.online:54231"), Some(own));
+    }
 
     #[test]
     fn spki_from_v1_certs() {

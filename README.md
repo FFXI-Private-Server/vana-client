@@ -1,4 +1,15 @@
-<p align="center"><img src="assets/vana-client.png" alt="vana-client icon" width="160"></p>
+<p align="center"><img src="assets/vana-client.png" alt="FFXI Online icon" width="160"></p>
+
+# FFXI Online client
+
+The client for the [FFXI Online](https://ffxi.online) server: [vana-client](https://github.com/lenonk/vana-client) by
+Lenon Kitchens (MIT License) with our server, its key, our name and our own updates built in. Everything ours is in
+`crates/vana-client/src/brand.rs`. Settings and data are in a folder named `ffxi-online`, so vana-client itself can be
+installed beside it.
+
+vana-client's own README follows.
+
+---
 
 <p align="center"><a href="https://ko-fi.com/K3K51TO6S1"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a></p>
 
