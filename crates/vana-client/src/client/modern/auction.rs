@@ -26,6 +26,7 @@ struct Mouse {
     key: Option<egui::Key>,
     money: Option<u32>,
     shopsell: Option<u16>,
+    sort: Option<u8>,
 }
 
 fn width(p: &Pane) -> f32 {
@@ -67,6 +68,14 @@ fn item_rows(
     egui::ScrollArea::vertical().id_salt(salt).max_height(tall).auto_shrink([false, true]).show(ui, |ui| {
         for (k, r) in rows.iter().enumerate() {
             let (rect, resp) = ui.allocate_exact_size(vec2(LIST_W - 14.0, ROW), Sense::click());
+            if k == cur && follow {
+                ui.scroll_to_rect(rect, None);
+            }
+            // Only what is in view is looked up and drawn: a category can have hundreds of items.
+            if !ui.is_rect_visible(rect) {
+                ui.add_space(2.0);
+                continue;
+            }
             let face = match () {
                 _ if k == cur && focused => "controls/list_row_selected",
                 _ if k == cur || resp.hovered() => "controls/list_row_hover",
@@ -81,7 +90,11 @@ fn item_rows(
                     Color32::WHITE,
                 );
             }
-            let mut name = info.item(r.item).map(|it| it.name.clone()).unwrap_or_default();
+            let mut name = if info.ready(r.item) {
+                info.item(r.item).map(|it| it.name.clone()).unwrap_or_default()
+            } else {
+                "…".into()
+            };
             if let Some(n) = r.stack {
                 name = format!("{name} x{n}");
             }
@@ -100,9 +113,6 @@ fn item_rows(
                 FontId::proportional(m.theme.ui),
                 m.theme.color("text"),
             );
-            if k == cur && follow {
-                ui.scroll_to_rect(rect, None);
-            }
             if focused && resp.clicked() {
                 click = Some(k);
             }
@@ -194,6 +204,7 @@ fn pane(
     bazaar: usize,
     mouse: &mut Mouse,
     fill: f32,
+    sorts: &[(u8, &'static str, bool)],
 ) -> f32 {
     ui.vertical(|ui| {
         ui.set_width(width(p));
@@ -220,6 +231,17 @@ fn pane(
                     gu.title_msg(0x79).unwrap_or_else(|| "Bid".into())
                 };
                 heading(ui, m, &t);
+                if !*sales {
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new("Sort by").size(m.theme.small).color(m.theme.color("muted")));
+                        for &(ty, name, on) in sorts {
+                            if button(ui, m, name, 100.0, on, !focused) && focused {
+                                mouse.sort = Some(ty);
+                            }
+                        }
+                    });
+                    ui.add_space(4.0);
+                }
                 let got = item_rows(ui, m, info, "auction list", rows, *cursor, focused, note.as_deref(), tall(ui));
                 if focused {
                     mouse.row = got;
@@ -311,13 +333,15 @@ pub fn draw(p: &mut Panels, w: &mut World) {
     let gil = crate::inventory::gil_text(w.inv.gil() as i64);
     let bazaar = w.inv.locks.iter().filter(|((c, _), l)| *c == super::super::items::INVENTORY && **l == 0x19).count();
     let mut mouse = Mouse::default();
+    let sorts = auction::sorts(w);
     // Not retail: the search over every bid category while the bid menus have the keys (typing starts it too).
     let searchable = free && !v.busy && auction::searchable(w);
     let search = if searchable { super::lists::search_hits(p, w) } else { None };
     if search.is_some() {
         auction::index_build(w);
     }
-    let loading = auction::index(w).is_none();
+    let none = search.as_ref().is_none_or(|s| s.2.is_empty());
+    let loading = auction::index(w).is_none() || (none && !info.search_names_in());
     let (mut found, mut start) = (super::lists::Mouse::default(), false);
     let mut generic = super::lists::found(p, w, "auction");
     let wide = if search.is_some() { LIST_W + 44.0 } else { 0.0 };
@@ -374,6 +398,7 @@ pub fn draw(p: &mut Panels, w: &mut World) {
                         bazaar,
                         &mut mouse,
                         fill,
+                        &sorts,
                     );
                     if matches!(pn, Pane::Menu { .. }) {
                         tallest = tallest.max(h);
@@ -437,6 +462,10 @@ pub fn draw(p: &mut Panels, w: &mut World) {
     }
     if let Some(k) = mouse.key {
         auction::key(w, k);
+        return;
+    }
+    if let Some(ty) = mouse.sort {
+        auction::set_sort(w, ty);
         return;
     }
     if let Some(sel) = mouse.menu {

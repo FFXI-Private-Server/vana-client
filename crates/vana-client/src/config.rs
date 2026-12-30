@@ -1013,15 +1013,21 @@ impl Config {
         }
     }
 
-    /// The servers logged in to, most recent first.
-    pub fn servers(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for l in &self.logins {
-            if !out.iter().any(|s| same_server(s, &l.server)) {
-                out.push(l.server.clone());
-            }
+    /// The log-in form is for our server only: another one kept from before gives way to it, with the last login here.
+    /// A test run's copy (FFXI_CONFIG) keeps the server it names.
+    pub fn our_server(&mut self) {
+        if !is_copy() {
+            self.keep_to(crate::brand::SERVER);
         }
-        out
+    }
+
+    fn keep_to(&mut self, server: &str) {
+        if same_server(&self.server, server) {
+            return;
+        }
+        let blank = SavedLogin { server: server.into(), ..Default::default() };
+        let l = self.saved_login(server, None).cloned().unwrap_or(blank);
+        self.use_login(&l);
     }
 
     /// The accounts logged in with on a server, most recent first.
@@ -1207,6 +1213,20 @@ impl Config {
         out
     }
 
+    /// A phone in the browser (web/touch.js), in place of a first start's sizes: Interface Size `interface`, retail's
+    /// menus laid out 480 lines high for a `screen` held sideways, and what a phone's GPU has least room for off.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub fn phone(&mut self, interface: u32, screen: [u32; 2]) {
+        self.first_start = false;
+        self.modern_scale = interface.clamp(MODERN_SCALE.0, MODERN_SCALE.1);
+        let (long, short) = (screen[0].max(screen[1]), screen[0].min(screen[1]).max(1));
+        self.set_tool("0037", (480 * long / short).clamp(640, 1280));
+        self.set_tool("0038", 480);
+        self.set_tool("0017", 0);
+        self.anisotropy = 1;
+        self.draw_distance = 100;
+    }
+
     /// Window size (0001 / 0002).
     pub fn window_size(&self) -> [u32; 2] {
         [self.tool("0001"), self.tool("0002")].map(|v| v.clamp(320, 16384))
@@ -1276,6 +1296,35 @@ mod tests {
         c.set_tool("0034", 3);
         c.low_spec_defaults(GpuClass::LowSpec, [1280, 800], Some([720, 720]));
         assert_eq!((c.tool("0003"), c.tool("0004")), (0, 0));
+    }
+
+    /// Another server's name and password never go to ours.
+    #[test]
+    fn log_in_is_for_our_server() {
+        let login = |server: &str, username: &str| SavedLogin {
+            server: server.into(),
+            username: username.into(),
+            saved_password: format!("sealed for {server}"),
+            ..Default::default()
+        };
+        let mut c = Config { server: "elsewhere.example".into(), username: "other".into(), ..Default::default() };
+        c.saved_password = "sealed".into();
+        c.keep_to("ffxi.online");
+        assert_eq!((&*c.server, &*c.username, &*c.saved_password), ("ffxi.online", "", ""));
+        c.use_login(&login("PlayOnline", "other"));
+        c.logins = vec![login("PlayOnline", "other"), login("ffxi.online", "me")];
+        c.keep_to("ffxi.online");
+        assert_eq!((&*c.server, &*c.username, &*c.saved_password), ("ffxi.online", "me", "sealed for ffxi.online"));
+        c.username = "typed".into();
+        c.keep_to("ffxi.online");
+        assert_eq!(c.username, "typed");
+    }
+
+    #[test]
+    fn phone_sizes() {
+        let mut c = Config { first_start: true, ..Default::default() };
+        c.phone(500, [390, 844]);
+        assert_eq!((c.first_start, c.modern_scale, c.tool("0037"), c.tool("0038")), (false, MODERN_SCALE.1, 1038, 480));
     }
 
     /// 2026-11-16: Per Character turned off on Nine's RDM (on there, off everywhere else) left the mod off, the new

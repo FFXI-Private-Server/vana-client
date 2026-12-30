@@ -130,7 +130,7 @@ impl Entry {
 
     /// An item's row, named from the item table.
     pub fn item(w: &World, id: u16) -> Self {
-        let name = w.item_info.as_ref().and_then(|c| c.item(id)).map(|it| it.name.clone()).unwrap_or_default();
+        let name = w.item_info.as_ref().and_then(|c| c.soon(id)).map(|it| it.name.clone()).unwrap_or_default();
         Entry { name, item: Some(id), ..Default::default() }
     }
 
@@ -518,7 +518,7 @@ fn matches(w: &World, query: &str) -> Vec<Hit> {
     if super::auction::searchable(w) {
         let info = w.item_info.as_ref();
         for &(id, cat) in super::auction::index(w).iter().flat_map(|v| v.iter()) {
-            let name = info.and_then(|c| c.item(id)).map(|it| it.name.clone()).unwrap_or_default();
+            let name = info.and_then(|c| c.search_name(id)).unwrap_or_default();
             if let Some(score) = qs.as_ref().and_then(|qs| score_forms(&name, qs)) {
                 out.push(Hit {
                     kind: Kind::Ability,

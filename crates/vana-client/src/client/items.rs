@@ -209,6 +209,9 @@ pub struct ItemCache {
     categories: RefCell<HashMap<u16, Option<Arc<crate::dat::roe::Category>>>>,
     points: std::cell::OnceCell<Arc<Vec<crate::dat::tpoints::Point>>>,
     catalogues: std::cell::OnceCell<Arc<Vec<(u16, u16)>>>,
+    /// The names for a search over every item, as far as they are in, and whether all are.
+    #[cfg(target_arch = "wasm32")]
+    all_names: std::cell::OnceCell<Arc<std::sync::Mutex<(HashMap<u16, String>, bool)>>>,
 }
 
 impl ItemCache {
@@ -220,7 +223,59 @@ impl ItemCache {
             categories: RefCell::default(),
             points: Default::default(),
             catalogues: Default::default(),
+            #[cfg(target_arch = "wasm32")]
+            all_names: Default::default(),
         }
+    }
+
+    /// Whether `item` answers without waiting: always from a disk. In a browser a record not read yet comes in the
+    /// background from here on.
+    pub fn ready(&self, id: u16) -> bool {
+        self.known(id) || self.names.items.ready(id as u32)
+    }
+
+    /// `ready` without asking for the record.
+    pub fn known(&self, id: u16) -> bool {
+        cfg!(not(target_arch = "wasm32")) || self.cache.borrow().contains_key(&id)
+    }
+
+    /// `item` for something drawn: None until it is there.
+    pub fn soon(&self, id: u16) -> Option<Arc<Item>> {
+        self.ready(id).then(|| self.item(id)).flatten()
+    }
+
+    /// A name for a search over every item.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn search_name(&self, id: u16) -> Option<String> {
+        self.item(id).map(|it| it.name.clone())
+    }
+
+    /// In a browser the item files are read whole for it, in the background: thousands of records one by one would
+    /// take far longer. None until the item's file is in.
+    #[cfg(target_arch = "wasm32")]
+    pub fn search_name(&self, id: u16) -> Option<String> {
+        let all = self.all_names.get_or_init(|| {
+            let all = Arc::new(std::sync::Mutex::new((HashMap::new(), false)));
+            let (names, out) = (self.names.clone(), all.clone());
+            std::thread::spawn(move || {
+                // Weapons, armor, usable and general items, puppet parts: what the auction house takes.
+                for id in [0x4000, 0x2800, 0x1000, 0x0000, 0x5a00, 0x2200, 0x2000] {
+                    let more = names.items.file_names(id);
+                    out.lock().unwrap_or_else(|e| e.into_inner()).0.extend(more);
+                }
+                out.lock().unwrap_or_else(|e| e.into_inner()).1 = true;
+            });
+            all
+        });
+        all.lock().unwrap_or_else(|e| e.into_inner()).0.get(&id).cloned()
+    }
+
+    /// Whether a search has every name.
+    pub fn search_names_in(&self) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        return self.all_names.get().is_some_and(|a| a.lock().unwrap_or_else(|e| e.into_inner()).1);
+        #[cfg(not(target_arch = "wasm32"))]
+        true
     }
 
     /// The record; retail's record cache (the auto-translate Items group's source) counts the lookup. No lock while
@@ -846,7 +901,7 @@ pub fn compare(w: &World) -> Option<Option<(u16, Option<[u8; 24]>, u8)>> {
 }
 
 pub(super) fn upload_icons(gu: &mut GameUi, info: &ItemCache, ids: impl Iterator<Item = u16>) {
-    upload_with(gu, ids, |id| info.icon(id));
+    upload_with(gu, ids.filter(|&id| info.ready(id)), |id| info.icon(id));
 }
 
 /// `upload_icons` for a mod's window: no slot of the record cache is taken.
@@ -1054,6 +1109,18 @@ fn use_entry(w: &mut World, c: u8, index: u8, id: u16) {
                     4,
                 );
             }
+        }
+    }
+}
+
+/// In a browser: the records of what we carry come in the background, so the inventory, Sell and Equipment windows
+/// have them when they open.
+#[cfg(target_arch = "wasm32")]
+pub(super) fn load_carried(w: &World) {
+    let Some(info) = w.item_info.as_ref() else { return };
+    for (_, &(id, _)) in w.inv.slots.iter().filter(|((c, _), _)| matches!(c, 0 | 8 | 10..=16)) {
+        if !info.known(id) && info.ready(id) {
+            info.peek(id);
         }
     }
 }

@@ -1997,11 +1997,15 @@ impl Effects {
             }
             // FUN_1005f6c0 channel 0: the real actor's model colour toward ARGB u32 @8 over dur x speed ticks (0x2a /
             // 0xa1 actor2; 0xa0 / 0xa1 land on their target even when cut short).
+            // The file's bytes are R, G, B, A, as an element's colours are (Fire ff 80 00, Enwater 00 80 ff, Enstone
+            // ff b9 87, Burst ff ff 80, Flood 80 ff ff): red and blue trade places for ARGB.
             0x29 | 0x2a | 0xa0 | 0xa1 => {
                 let who = if matches!(op.code, 0x2a | 0xa1) { t.a2 } else { t.a1 };
                 if let Some(id) = self.doll_of(who).id() {
                     let land = matches!(op.code, 0xa0 | 0xa1);
-                    self.color_drive(id, t.uid, op.u32_at(8), op.dur.max(0) as f32 * t.speed, land);
+                    let c = op.u32_at(8);
+                    let argb = c & 0xff00_ff00 | c >> 16 & 0xff | (c & 0xff) << 16;
+                    self.color_drive(id, t.uid, argb, op.dur.max(0) as f32 * t.speed, land);
                 }
                 Flow::Next
             }

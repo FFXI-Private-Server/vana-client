@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A test server for the browser client, for this computer only: the page from web/dist and the game's files (read
 only) from an installed copy.   web/serve.py GAME_FOLDER [PORT]   GAME_FOLDER holds "FINAL FANTASY XI"."""
-import http.server, os, socket, sys, threading, urllib.parse
+import http.server, os, re, socket, sys, threading, urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent / "dist"
@@ -24,6 +24,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         p = urllib.parse.unquote(urllib.parse.urlsplit(path).path).lstrip("/")
+        p = re.sub(r"^files/v\d+/", "files/", p)
         root, rel = (GAME, p[6:]) if p.startswith("files/") else (HERE, p or "index.html")
         full = (root / rel).resolve()
         return str(full if full.is_relative_to(root) else root / "missing")
@@ -50,6 +51,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path == "/files/manifest.txt":
             b = manifest()
             self.send_response(200)
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+        elif r := re.fullmatch(r"bytes=(\d+)-(\d+)", self.headers.get("Range", "")):
+            try:
+                with open(self.translate_path(self.path), "rb") as f:
+                    size = os.fstat(f.fileno()).st_size
+                    f.seek(int(r[1]))
+                    b = f.read(int(r[2]) - int(r[1]) + 1)
+            except OSError:
+                return self.send_error(404)
+            self.send_response(206)
+            self.send_header("Content-Range", f"bytes {r[1]}-{int(r[1]) + len(b) - 1}/{size}")
             self.send_header("Content-Length", str(len(b)))
             self.end_headers()
             self.wfile.write(b)

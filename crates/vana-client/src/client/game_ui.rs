@@ -825,6 +825,11 @@ impl GameUi {
             press,
             modern,
         };
+        if !self.has_image(screens::LOGO)
+            && let Some(([w, h], rgba)) = super::modern::theme::decode(screens::LOGO_PNG)
+        {
+            self.image(screens::LOGO, w as u32, h as u32, rgba);
+        }
         let (b, text) = screens::title_screen(&self.data.lobby, &self.data.style, w, h, &st);
         self.batch = b;
         text

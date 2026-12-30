@@ -475,7 +475,7 @@ pub struct Art {
     themed: std::cell::RefCell<(HashMap<String, Sprite>, Vec<TextureHandle>)>,
 }
 
-fn decode(png: &[u8]) -> Option<([usize; 2], Vec<u8>)> {
+pub fn decode(png: &[u8]) -> Option<([usize; 2], Vec<u8>)> {
     let mut d = png::Decoder::new(std::io::Cursor::new(png));
     d.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
     let mut r = d.read_info().ok()?;

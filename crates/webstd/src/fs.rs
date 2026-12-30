@@ -118,8 +118,7 @@ fn bytes(path: &Path) -> Result<Arc<Vec<u8>>> {
     if let Some((_, b)) = recent().iter().find(|(n, _)| *n == g) {
         return Ok(b.clone());
     }
-    let url: String = served.split('/').map(escape).collect::<Vec<_>>().join("/");
-    let b = crate::js::read(&format!("{}/{url}", m.base))
+    let b = crate::js::read(&url(m, served))
         .filter(|b| b.len() as u64 == *size)
         .ok_or_else(|| Error::new(ErrorKind::ConnectionAborted, format!("{}: the download failed", p.display())))?;
     let b = Arc::new(b);
@@ -132,6 +131,151 @@ fn bytes(path: &Path) -> Result<Arc<Vec<u8>>> {
     }
     Ok(b)
 }
+
+fn url(m: &Manifest, served: &str) -> String {
+    format!("{}/{}", m.base, served.split('/').map(escape).collect::<Vec<_>>().join("/"))
+}
+
+/// Pieces of the game's big tables. The item files are up to 20 MB and a record is 3 KB of one: read whole, a list of
+/// a hundred items stopped the game for minutes.
+mod parts {
+    use super::*;
+    use crate::time::{Duration, Instant};
+
+    /// 32 item records.
+    const PIECE: u64 = 0x18000;
+    /// Pieces kept (48 MB); the one not used for longest goes first.
+    const KEPT: usize = 512;
+    const LOADERS: usize = 4;
+    /// A piece that failed is asked for again after this.
+    const AGAIN: Duration = Duration::from_secs(5);
+
+    type Key = (Arc<str>, u64);
+
+    #[derive(Default)]
+    struct Parts {
+        have: HashMap<Key, (Arc<Vec<u8>>, u64)>,
+        clock: u64,
+        /// Asked for and not in yet, in that order; `coming` also has the ones being loaded.
+        queue: std::collections::VecDeque<Key>,
+        coming: std::collections::HashSet<Key>,
+        failed: HashMap<Key, Instant>,
+        loaders: usize,
+    }
+
+    static PARTS: Mutex<Option<Parts>> = Mutex::new(None);
+
+    fn parts<R>(f: impl FnOnce(&mut Parts) -> R) -> R {
+        f(PARTS.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_default())
+    }
+
+    impl Parts {
+        fn get(&mut self, k: &Key) -> Option<Arc<Vec<u8>>> {
+            self.clock += 1;
+            let e = self.have.get_mut(k)?;
+            e.1 = self.clock;
+            Some(e.0.clone())
+        }
+
+        fn put(&mut self, k: Key, b: Arc<Vec<u8>>) {
+            if self.have.len() >= KEPT
+                && let Some(old) = self.have.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone())
+            {
+                self.have.remove(&old);
+            }
+            self.clock += 1;
+            self.failed.remove(&k);
+            self.have.insert(k, (b, self.clock));
+        }
+    }
+
+    fn load(k: &Key) -> Option<Arc<Vec<u8>>> {
+        let m = MANIFEST.get()?;
+        let (served, size) = m.files.get(&*k.0)?;
+        let at = k.1 * PIECE;
+        let len = PIECE.min(size.checked_sub(at)?);
+        crate::js::read_part(&url(m, served), at, len).filter(|b| b.len() as u64 == len).map(Arc::new)
+    }
+
+    /// The pieces `len` bytes at `at` lie in.
+    fn keys(p: &Path, at: u64, len: u64) -> Result<Vec<Key>> {
+        let p = clean(p);
+        let g: Arc<str> = game(&p).ok_or_else(|| missing(&p))?.into();
+        let size = MANIFEST.get().and_then(|m| m.files.get(&*g)).ok_or_else(|| missing(&p))?.1;
+        if len == 0 || at + len > size {
+            return Err(ErrorKind::UnexpectedEof.into());
+        }
+        Ok((at / PIECE..=(at + len - 1) / PIECE).map(|n| (g.clone(), n)).collect())
+    }
+
+    /// `len` bytes at `at` of one of the game's files, waiting for what is not there yet.
+    pub fn part(p: impl AsRef<Path>, at: u64, len: u64) -> Result<Vec<u8>> {
+        let mut out = Vec::with_capacity(len as usize);
+        for k in keys(p.as_ref(), at, len)? {
+            let b = match parts(|p| p.get(&k)) {
+                Some(b) => b,
+                None => {
+                    let b = load(&k).ok_or_else(|| Error::new(ErrorKind::ConnectionAborted, "the download failed"))?;
+                    parts(|p| p.put(k.clone(), b.clone()));
+                    b
+                }
+            };
+            let start = k.1 * PIECE;
+            let (from, to) = (at.max(start) - start, (at + len).min(start + PIECE) - start);
+            out.extend_from_slice(b.get(from as usize..to as usize).ok_or(ErrorKind::UnexpectedEof)?);
+        }
+        Ok(out)
+    }
+
+    /// Whether [`part`] would answer at once. What is missing is loaded in the background.
+    pub fn part_ready(p: impl AsRef<Path>, at: u64, len: u64) -> bool {
+        // Not one of the game's files: `part` says so at once.
+        let Ok(keys) = keys(p.as_ref(), at, len) else { return true };
+        let (ready, start) = parts(|p| {
+            let mut ready = true;
+            for k in keys {
+                if p.have.contains_key(&k) {
+                    continue;
+                }
+                ready = false;
+                if !p.coming.contains(&k) && p.failed.get(&k).is_none_or(|t| t.elapsed() > AGAIN) {
+                    p.coming.insert(k.clone());
+                    p.queue.push_back(k);
+                }
+            }
+            let start = !p.queue.is_empty() && p.loaders < LOADERS;
+            p.loaders += start as usize;
+            (ready, start)
+        });
+        if start {
+            crate::thread::spawn(loader);
+        }
+        ready
+    }
+
+    /// Loads what is asked for until nothing is.
+    fn loader() {
+        loop {
+            let next = parts(|p| {
+                let k = p.queue.pop_front();
+                p.loaders -= k.is_none() as usize;
+                k
+            });
+            let Some(k) = next else { return };
+            let b = load(&k);
+            parts(|p| {
+                p.coming.remove(&k);
+                match b {
+                    Some(b) => p.put(k, b),
+                    None => {
+                        p.failed.insert(k, Instant::now());
+                    }
+                }
+            });
+        }
+    }
+}
+pub use parts::{part, part_ready};
 
 fn escape(s: &str) -> String {
     s.bytes()

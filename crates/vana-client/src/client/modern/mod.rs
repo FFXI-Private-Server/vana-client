@@ -61,7 +61,7 @@ mod social;
 mod status;
 mod storage;
 mod tabs;
-mod theme;
+pub(in crate::client) mod theme;
 
 /// The pack's names for mods (lua/skin.rs).
 pub(in crate::client) mod pack {
@@ -2128,6 +2128,9 @@ impl Modern {
     /// An item's icon from the game's files (32 x 32) as an egui texture.
     fn item_icon(&self, ctx: &Context, info: &super::items::ItemCache, id: u16) -> Option<egui::TextureId> {
         use crate::inventory::ItemInfo;
+        if !info.ready(id) {
+            return None;
+        }
         self.texture(ctx, &format!("item {id}"), || {
             Some(egui::ColorImage::from_rgba_unmultiplied([32, 32], &info.icon(id)?))
         })

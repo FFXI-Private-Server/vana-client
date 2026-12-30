@@ -42,6 +42,17 @@ pub fn web_init() {
     }
 }
 
+/// Takes `mb` of memory from the browser and gives it to the allocator (which never hands any back), before other
+/// threads run.
+#[wasm_bindgen]
+pub fn web_room(mb: usize) {
+    let mut room = Vec::<u8>::new();
+    if room.try_reserve_exact(mb << 20).is_err() {
+        log::warn!("no {mb} MB of memory at once");
+    }
+    std::hint::black_box(&room);
+}
+
 /// A file kept from an earlier visit (settings, macros).
 #[wasm_bindgen]
 pub fn web_put(path: &str, bytes: Vec<u8>) {
@@ -60,6 +71,14 @@ pub fn web_changed() -> js_sys::Array {
         .collect()
 }
 
+/// A phone's first visit: Interface Size in percent and its screen, for web_start's config.
+static PHONE: std::sync::Mutex<Option<[u32; 3]>> = std::sync::Mutex::new(None);
+
+#[wasm_bindgen]
+pub fn web_phone(interface: u32, width: u32, height: u32) {
+    *PHONE.lock().unwrap() = Some([interface, width, height]);
+}
+
 /// Starts the client: `base` is where the game's files are, `list` their manifest ("size path" lines), `server` the
 /// server's address.
 #[wasm_bindgen]
@@ -70,6 +89,12 @@ pub async fn web_start(base: String, list: String, server: String) -> Result<(),
     let mut cfg = config::Config::load();
     cfg.game_dir = std::fs::GAME.into();
     cfg.installed = true;
+    if let Some([interface, w, h]) = PHONE.lock().unwrap().take() {
+        cfg.phone(interface, [w, h]);
+        if let Err(e) = cfg.save() {
+            log::warn!("saving the config: {e:#}");
+        }
+    }
     let event_loop = winit::event_loop::EventLoop::new().map_err(|e| JsValue::from(e.to_string()))?;
     event_loop.spawn_app(client::web_app(cfg));
     Ok(())
