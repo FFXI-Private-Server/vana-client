@@ -1,7 +1,7 @@
 // Starts the browser client: checks the browser, starts the workers its threads run on, loads the file list and the
 // kept settings, then hands the canvas over.
 import init, * as vana from './pkg/vana_client.js';
-import { begin, fill, firstLook } from './touch.js';
+import { begin, fill, firstLook, phone } from './touch.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
@@ -11,9 +11,31 @@ const SERVER = '64.111.48.22';
 if (globalThis.GPUDevice) {
   const make = GPUDevice.prototype.createShaderModule;
   GPUDevice.prototype.createShaderModule = function (d) {
-    return make.call(this, { ...d, code: `diagnostic(off, derivative_uniformity); ${d.code}` });
+    const m = make.call(this, { ...d, code: `diagnostic(off, derivative_uniformity); ${d.code}` });
+    m.getCompilationInfo?.().then(({ messages }) => {
+      for (const e of messages) if (e.type === 'error') graphics(`shader ${d.label || '?'}, line ${e.lineNum}: ${e.message} | ${d.code.split('\n')[e.lineNum - 1]?.trim().slice(0, 120) ?? ''}`);
+    }, () => {});
+    return m;
   };
 }
+
+// What went wrong, each once. A phone shows it: nobody can open a console there.
+const wrong = new Set();
+function report(t) {
+  if (wrong.size >= 12 || wrong.has(t)) return;
+  wrong.add(t);
+  console.warn('report:', t);
+  if (!phone) return;
+  const box = document.getElementById('report');
+  box.hidden = false;
+  const room = memory ? `${memory.buffer.byteLength >> 20} of ${limit >> 4} MB` : 'no memory yet';
+  box.querySelector('pre').textContent = [`${navigator.userAgent.match(/(OS|Android|CriOS|Version)[ /][\d_.]+/g)?.join(' ') ?? '?'}, ${card}, ${innerWidth}x${innerHeight}, ${room}, ${Math.round(performance.now() / 1000)} s, ${drawn ? 'drawn' : 'not drawn'}`, ...wrong].map((l) => l.slice(0, 600)).join('\n\n');
+}
+const graphics = report;
+/** Where the program broke: its functions by number (the build keeps their names here at home). */
+const place = (e) => (e?.stack ?? '').split('\n').map((l) => l.match(/wasm-function\[(\d+)\]/)?.[1] ?? l.match(/^[^@(]*/)[0].trim().slice(-24)).filter(Boolean).slice(0, 16).join(' < ');
+let limit = 0;
+let card = '';
 
 const free = [], waiting = [];
 let compiled, memory;
@@ -159,6 +181,8 @@ if (globalThis.GPUCanvasContext) {
   const ask = GPUAdapter.prototype.requestDevice;
   GPUAdapter.prototype.requestDevice = async function (d) {
     const device = await ask.call(this, d);
+    card = `${this.info?.vendor ?? ''} ${this.info?.architecture ?? ''}`;
+    device.addEventListener('uncapturederror', (e) => graphics(e.error.message));
     device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped (${i.message || 'no reason given'}). Close other apps and tabs and reload this page.`); });
     return device;
   };
@@ -166,14 +190,16 @@ if (globalThis.GPUCanvasContext) {
 const trouble = (t) => { last = String(t).slice(0, 300); if (playing && !drawn) say(`The game didn’t start: ${last}`); };
 // Ours only: the statistics tags fail too when they are blocked.
 const ours = new URL('.', import.meta.url).href;
-addEventListener('error', (e) => { if (e.filename?.startsWith(ours)) trouble(e.message); });
-addEventListener('unhandledrejection', (e) => { if (e.reason?.stack?.includes(ours)) trouble(e.reason.message); });
-{ const old = console.error; console.error = (...a) => { old(...a); if (/panicked|worker/.test(a[0])) trouble(a.join(' ')); }; }
+// Safari gives no file for an error inside the program.
+const mine = (e, file) => file?.startsWith(ours) || e instanceof WebAssembly.RuntimeError || !!e?.stack?.includes(ours);
+addEventListener('error', (e) => { if (mine(e.error, e.filename)) { trouble(e.message); report(`${e.message} at ${place(e.error)}`); } });
+addEventListener('unhandledrejection', (e) => { if (mine(e.reason)) { trouble(e.reason.message); report(`${e.reason.message} at ${place(e.reason)}`); } });
+{ const old = console.error; console.error = (...a) => { old(...a); if (/panicked|worker/.test(a[0])) { trouble(a.join(' ')); report(a.join(' ')); } }; }
 
-/** The memory all threads share. A phone may not set aside 4 GB of addresses: it is asked for less until it agrees. */
+/** The memory all threads share. A phone may not set aside 4 GB of addresses: it is asked for less, and gets less. */
 function room() {
-  for (const maximum of [65536, 49152, 32768, 24576, 16384]) {
-    try { return new WebAssembly.Memory({ initial: 260, maximum, shared: true }); } catch (e) { console.warn(maximum, e); }
+  for (const maximum of phone ? [24576, 16384, 12288] : [65536, 49152, 32768, 24576, 16384]) {
+    try { const m = new WebAssembly.Memory({ initial: 384, maximum, shared: true }); limit = maximum; return m; } catch (e) { console.warn(maximum, e); }
   }
   throw new Error('This device doesn’t have enough free memory for the game. Close other apps and tabs and try again.');
 }
@@ -182,9 +208,9 @@ async function start() {
   if (!globalThis.crossOriginIsolated) throw new Error('This page needs a secure connection (https).');
   if (!navigator.gpu) throw new Error('This browser can’t run the game yet. Please use a current Chrome, Edge or Safari.');
   // Right after the page opened the browser may still be getting its graphics ready.
-  let card = await navigator.gpu.requestAdapter();
-  for (let n = 0; !card && n < 8; n++) { await new Promise((ok) => setTimeout(ok, 500)); card = await navigator.gpu.requestAdapter(); }
-  if (!card) {
+  let found = await navigator.gpu.requestAdapter();
+  for (let n = 0; !found && n < 8; n++) { await new Promise((ok) => setTimeout(ok, 500)); found = await navigator.gpu.requestAdapter(); }
+  if (!found) {
     // Chrome on Linux has the API but no graphics card behind it until it is started with Vulkan.
     const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
     if (linux) {
@@ -202,6 +228,8 @@ async function start() {
   memory = room();
   await init({ module_or_path: compiled, memory });
   vana.web_init();
+  // Memory that grows while other threads run is where phones go wrong: a phone gets most of it before they start.
+  if (phone) vana.web_room(384);
   for (let i = 0; i < 4; i++) worker();
   new Worker(new URL('./net.js', import.meta.url), { type: 'module' }).postMessage({ compiled, memory });
   const db = await restore();

@@ -1013,15 +1013,21 @@ impl Config {
         }
     }
 
-    /// The servers logged in to, most recent first.
-    pub fn servers(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for l in &self.logins {
-            if !out.iter().any(|s| same_server(s, &l.server)) {
-                out.push(l.server.clone());
-            }
+    /// The log-in form is for our server only: another one kept from before gives way to it, with the last login here.
+    /// A test run's copy (FFXI_CONFIG) keeps the server it names.
+    pub fn our_server(&mut self) {
+        if !is_copy() {
+            self.keep_to(crate::brand::SERVER);
         }
-        out
+    }
+
+    fn keep_to(&mut self, server: &str) {
+        if same_server(&self.server, server) {
+            return;
+        }
+        let blank = SavedLogin { server: server.into(), ..Default::default() };
+        let l = self.saved_login(server, None).cloned().unwrap_or(blank);
+        self.use_login(&l);
     }
 
     /// The accounts logged in with on a server, most recent first.
@@ -1290,6 +1296,28 @@ mod tests {
         c.set_tool("0034", 3);
         c.low_spec_defaults(GpuClass::LowSpec, [1280, 800], Some([720, 720]));
         assert_eq!((c.tool("0003"), c.tool("0004")), (0, 0));
+    }
+
+    /// Another server's name and password never go to ours.
+    #[test]
+    fn log_in_is_for_our_server() {
+        let login = |server: &str, username: &str| SavedLogin {
+            server: server.into(),
+            username: username.into(),
+            saved_password: format!("sealed for {server}"),
+            ..Default::default()
+        };
+        let mut c = Config { server: "elsewhere.example".into(), username: "other".into(), ..Default::default() };
+        c.saved_password = "sealed".into();
+        c.keep_to("ffxi.online");
+        assert_eq!((&*c.server, &*c.username, &*c.saved_password), ("ffxi.online", "", ""));
+        c.use_login(&login("PlayOnline", "other"));
+        c.logins = vec![login("PlayOnline", "other"), login("ffxi.online", "me")];
+        c.keep_to("ffxi.online");
+        assert_eq!((&*c.server, &*c.username, &*c.saved_password), ("ffxi.online", "me", "sealed for ffxi.online"));
+        c.username = "typed".into();
+        c.keep_to("ffxi.online");
+        assert_eq!(c.username, "typed");
     }
 
     #[test]

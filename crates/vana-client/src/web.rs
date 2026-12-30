@@ -42,6 +42,17 @@ pub fn web_init() {
     }
 }
 
+/// Takes `mb` of memory from the browser and gives it to the allocator (which never hands any back), before other
+/// threads run.
+#[wasm_bindgen]
+pub fn web_room(mb: usize) {
+    let mut room = Vec::<u8>::new();
+    if room.try_reserve_exact(mb << 20).is_err() {
+        log::warn!("no {mb} MB of memory at once");
+    }
+    std::hint::black_box(&room);
+}
+
 /// A file kept from an earlier visit (settings, macros).
 #[wasm_bindgen]
 pub fn web_put(path: &str, bytes: Vec<u8>) {

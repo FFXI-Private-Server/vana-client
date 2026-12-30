@@ -895,7 +895,7 @@ pub(crate) struct LoginField<'a> {
     hint: &'static str,
     help: &'static str,
     options: Vec<String>,
-    /// Set only by its list (Server Type).
+    /// Set only by its list.
     read_only: bool,
 }
 
@@ -913,8 +913,6 @@ fn uses_playonline(cfg: &crate::config::Config) -> bool {
 }
 
 const PLAYONLINE: &str = "PlayOnline";
-/// The Server Type list.
-const SERVER_TYPES: [&str; 2] = [PLAYONLINE, "Private"];
 
 /// The login form as drawn, for the modern layer (UI pixels): the frame, each field (rect, label, shown text, hint),
 /// the combo fields' arrows, an open list (its field, rows, cursor), the box (rect, caption, on), the buttons (rect,
@@ -1070,6 +1068,9 @@ fn login_window(
     // Centred between the title logo's foot (about half the height) and the copyright line (about 0.8); a larger
     // form stays below the logo's "ONLINE" line.
     let (wx, wy) = (((sw - ww) / 2.0).round(), (sh * 0.65 - wh / 2.0).max(sh * 0.52).round());
+    // A phone's screen is lower than the form was drawn for: its buttons stay above the help bar.
+    let foot = lu.help_rects(sw, sh).map_or(sh, |(r, _)| r[1]) - 4.0;
+    let wy = wy.min((foot - wh).max(0.0).round());
     let row = |i: usize| wy + 14.0 * f + i as f32 * pitch * f;
     let field_rect = |i: usize| {
         let w = if trusting && i == n - 1 { code_w * f } else { ww - 164.0 * f };
@@ -1387,7 +1388,7 @@ fn login_window(
         if playonline {
             "Enter the PlayOnline ID and password and the Square Enix ID and password first."
         } else {
-            "Enter the server, account name and password first."
+            "Enter the account name and password first."
         }
     } else if *focus < n && !fields[*focus].help.is_empty() {
         fields[*focus].help
@@ -9018,23 +9019,13 @@ impl Phase {
         } else {
             String::new()
         };
-        if is_playonline(&cfg.server) {
-            // Both passwords are sealed together, PlayOnline's first.
-            let (pol_password, password) =
-                saved.split_once('\n').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default();
-            let filled = [&cfg.pol_id, &pol_password, &cfg.username, &password];
-            let focus = filled.iter().position(|s| s.is_empty()).map_or(7, |i| i + 1);
-            return Phase::Login { password, otp: String::new(), pol_password, focus, combo: None };
-        }
-        // Server Type, Server, Account, Password, One-time code, the box, then Log in (6).
-        let focus = if cfg.server.is_empty() {
-            1
-        } else if cfg.username.is_empty() {
-            2
+        // Account, Password, One-time code, the box, then Log in (4).
+        let focus = if cfg.username.is_empty() {
+            0
         } else if saved.is_empty() {
-            3
+            1
         } else {
-            6
+            4
         };
         Phase::Login { password: saved, otp: String::new(), pol_password: String::new(), focus, combo: None }
     }
@@ -9495,6 +9486,7 @@ impl App {
         crate::render::MAP_COMPRESSED.store(cfg.tool("0019") == 0, std::sync::atomic::Ordering::Relaxed);
         crate::render::SHINE_WRAP.store(cfg.tool("0040") == 0, std::sync::atomic::Ordering::Relaxed);
         let (tasks_tx, tasks) = channel();
+        cfg.our_server();
         let phase = Phase::login(&cfg);
         // Config 0022 (FUN_10010d20 state 1): the opening movie before the title; in a test drive only with FFXI_OPENING.
         // Not in a browser: 400 MB to fetch before the title.
@@ -10683,7 +10675,7 @@ impl App {
                 self.status.clear();
                 self.login_error = Some(format!("The account {} was created.\nYou can log in now.", self.cfg.username));
                 if let Phase::Login { focus, .. } = &mut self.phase {
-                    *focus = 5;
+                    *focus = 4;
                 }
             }
             Task::LoggedIn(Ok((lobby, chars)), _) | Task::Lobby(Ok((lobby, chars))) => {
@@ -16208,28 +16200,12 @@ impl App {
                 self.title_press = None;
                 if let Some(lu) = self.game_ui.as_mut() {
                     self.ui_drawn = true;
-                    let playonline = is_playonline(&self.cfg.server);
-                    // Server Type picks the form; Server and Account are combo boxes over the logins that worked
-                    // (config `logins`).
-                    let servers: Vec<String> = self.cfg.servers().into_iter().filter(|s| !is_playonline(s)).collect();
+                    // Ours: the form is for this server only (Config::our_server), so it asks for neither it nor its kind.
+                    let playonline = false;
+                    // Account is a combo box over the logins that worked (config `logins`).
                     let accounts = self.cfg.accounts(&self.cfg.server);
-                    let account_field = if playonline { 3 } else { 2 };
-                    let mut server_type = SERVER_TYPES[!playonline as usize].to_string();
-                    let used = |list: &[String], plain: &'static str, combo: &'static str| {
-                        if list.is_empty() { plain } else { combo }
-                    };
-                    let server_help = used(
-                        &servers,
-                        "The server's address.",
-                        "The server's address. Left / Right or Alt+Down: servers used before.",
-                    );
                     let account_help =
-                        used(&accounts, "", "Left / Right or Alt+Down: accounts used before on this server.");
-                    let se_help = used(
-                        &accounts,
-                        "The Square Enix ID the PlayOnline member is registered to.",
-                        "The Square Enix ID. Left / Right or Alt+Down: IDs used before.",
-                    );
+                        if accounts.is_empty() { "" } else { "Left / Right or Alt+Down: accounts used before." };
                     let field = |label, text, secret, hint, help| LoginField {
                         label,
                         text,
@@ -16239,62 +16215,17 @@ impl App {
                         options: Vec::new(),
                         read_only: false,
                     };
-                    let type_field = LoginField {
-                        options: SERVER_TYPES.map(String::from).to_vec(),
-                        read_only: true,
-                        ..field(
-                            "Server Type",
-                            &mut server_type,
-                            false,
-                            "",
-                            "PlayOnline, or a private server. Left / Right or Alt+Down: change it.",
-                        )
-                    };
                     let code_hint = if self.cfg.trust_computer && !self.cfg.trust_token.is_empty() {
                         "trusted"
                     } else {
                         "only with 2FA"
                     };
-                    let mut fields = if playonline {
-                        vec![
-                            type_field,
-                            field(
-                                "PlayOnline ID",
-                                &mut self.cfg.pol_id,
-                                false,
-                                "",
-                                "The member's PlayOnline ID: four letters and four digits.",
-                            ),
-                            field(
-                                "POL password",
-                                &mut *pol_password,
-                                true,
-                                "",
-                                "The member's PlayOnline password (15 characters at most).",
-                            ),
-                            field("Square Enix ID", &mut self.cfg.username, false, "", se_help),
-                            field("Password", &mut *password, true, "", "The Square Enix account's password."),
-                            field(
-                                "One-time pass.",
-                                &mut *otp,
-                                false,
-                                "with a token only",
-                                "The six digits of the security token or app, for an account that uses one.",
-                            ),
-                        ]
-                    } else {
-                        vec![
-                            type_field,
-                            field("Server", &mut self.cfg.server, false, "", server_help),
-                            field("Account", &mut self.cfg.username, false, "", account_help),
-                            field("Password", &mut *password, true, "", ""),
-                            field("One-time code", &mut *otp, false, code_hint, ""),
-                        ]
-                    };
-                    if !playonline {
-                        fields[1].options = servers.clone();
-                    }
-                    fields[account_field].options = accounts.clone();
+                    let mut fields = vec![
+                        field("Account", &mut self.cfg.username, false, "", account_help),
+                        field("Password", &mut *password, true, "", ""),
+                        field("One-time code", &mut *otp, false, code_hint, ""),
+                    ];
+                    fields[0].options = accounts.clone();
                     let remembered = self.cfg.remember_password;
                     let trusted = self.cfg.trust_computer;
                     // While an error shows, the fields take no input (the OK window has it).
@@ -16337,7 +16268,7 @@ impl App {
                         playonline,
                         combo,
                         &mut self.cfg.remember_password,
-                        (!playonline).then_some(&mut self.cfg.trust_computer),
+                        Some(&mut self.cfg.trust_computer),
                         focus,
                         busy,
                         update,
@@ -16360,12 +16291,6 @@ impl App {
                             self.cfg.set_trust_token(&server, &user, String::new());
                         }
                         save |= self.drive.login.is_none() || crate::config::is_copy();
-                    }
-                    // A server typed over to or from PlayOnline: the passwords are the other service's, never sent there.
-                    if is_playonline(&self.cfg.server) != playonline {
-                        password.clear();
-                        pol_password.clear();
-                        otp.clear();
                     }
                     let window = [size[0], size[1]];
                     // The popups keep retail's size but stand clear of our (larger) form: their bottom above its top.
@@ -16588,28 +16513,9 @@ impl App {
                             }
                         }
                     }
-                    // A saved login picked: its account, PlayOnline ID, Remember password and passwords fill the form. A
-                    // Server Type takes that type's most recent login (an empty one when none).
+                    // A saved login picked: its account, PlayOnline ID, Remember password and passwords fill the form.
                     let picked = match chosen {
                         Some(LoginChoice::Picked(0)) => {
-                            let to_pol = server_type == PLAYONLINE;
-                            let blank = crate::config::SavedLogin {
-                                server: if to_pol { PLAYONLINE } else { crate::brand::SERVER }.into(),
-                                ..Default::default()
-                            };
-                            Some(
-                                self.cfg
-                                    .logins
-                                    .iter()
-                                    .find(|l| is_playonline(&l.server) == to_pol)
-                                    .cloned()
-                                    .unwrap_or(blank),
-                            )
-                        }
-                        Some(LoginChoice::Picked(1)) if !playonline => {
-                            self.cfg.saved_login(&self.cfg.server, None).cloned()
-                        }
-                        Some(LoginChoice::Picked(i)) if i == account_field => {
                             self.cfg.saved_login(&self.cfg.server, Some(&self.cfg.username)).cloned()
                         }
                         _ => None,
@@ -16621,20 +16527,12 @@ impl App {
                         } else {
                             String::new()
                         };
-                        (*pol_password, *password) = if is_playonline(&l.server) {
-                            saved.split_once('\n').map(|(a, b)| (a.to_string(), b.to_string())).unwrap_or_default()
-                        } else {
-                            (String::new(), saved)
-                        };
+                        *password = saved;
                         otp.clear();
                     }
-                    // Delete in a list forgets that server (all its logins) or account, with its passwords.
-                    if let Some(LoginChoice::Forget(i, k)) = chosen {
-                        if i == 1 && !playonline {
-                            if let Some(s) = servers.get(k) {
-                                self.cfg.forget_login(s, None);
-                            }
-                        } else if let Some(a) = accounts.get(k) {
+                    // Delete in a list forgets that account, with its password.
+                    if let Some(LoginChoice::Forget(_, k)) = chosen {
+                        if let Some(a) = accounts.get(k) {
                             let server = self.cfg.server.clone();
                             self.cfg.forget_login(&server, Some(a));
                         }

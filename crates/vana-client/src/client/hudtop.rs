@@ -650,8 +650,7 @@ pub fn topbar_shot(
             wheel: 0,
             events: Vec::new(),
         };
-        let (mut a, mut b, mut c, mut d) =
-            ("127.0.0.1".to_string(), "tuxedo".to_string(), "secret".to_string(), String::new());
+        let (mut b, mut c, mut d) = ("tuxedo".to_string(), "secret".to_string(), String::new());
         let mut remember = cfgset == Some("remember");
         let mut trust = cfgset == Some("trust");
         // login2fa[:scan|:code|:done|:password]: the account window over the form, a sample key for the QR code.
@@ -682,9 +681,6 @@ pub fn topbar_shot(
         // loginpol: the PlayOnline server's fields.
         let pol = config == Some("loginpol");
         let (mut e, mut g) = ("ABCD1234".to_string(), "secret".to_string());
-        if pol {
-            a = "PlayOnline".into();
-        }
         let f = |label, text, secret, hint| super::LoginField {
             label,
             text,
@@ -711,19 +707,14 @@ pub fn topbar_shot(
             ]
         } else {
             vec![
-                kind_field,
-                f("Server", &mut a, false, ""),
                 f("Account", &mut b, false, ""),
                 f("Password", &mut c, true, ""),
                 f("One-time code", &mut d, false, "only with 2FA"),
             ]
         };
-        // Sample saved logins; logincombo: the server list open on its second row.
-        if !pol {
-            fields[1].options = vec!["192.168.1.196".into(), "127.0.0.1".into()];
-        }
-        fields[if pol { 3 } else { 2 }].options = vec!["tuxedo".into(), "lnxtest01".into()];
-        let mut combo = (config == Some("logincombo")).then_some((1, 1));
+        // Sample saved logins; logincombo: the account list open on its second row.
+        fields[if pol { 3 } else { 0 }].options = vec!["tuxedo".into(), "lnxtest01".into()];
+        let mut combo = (config == Some("logincombo")).then_some((0, 1));
         // loginupdate: Update offered (something out of date).
         let update = config == Some("loginupdate");
         super::login_window(

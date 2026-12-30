@@ -61,7 +61,7 @@ mod social;
 mod status;
 mod storage;
 mod tabs;
-mod theme;
+pub(in crate::client) mod theme;
 
 /// The pack's names for mods (lua/skin.rs).
 pub(in crate::client) mod pack {

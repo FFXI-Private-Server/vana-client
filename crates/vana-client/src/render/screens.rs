@@ -74,6 +74,11 @@ pub fn sprite_height(lib: &SpriteLib, i: usize) -> f32 {
 /// 640 x 480 design (FUN_10160210), scaled (1.7, 1.8) over the 1024 x 768 one; dim 0x50404040 when not available.
 const WARDROBE_ICONS: usize = 227;
 
+/// The title's own logo: its texture's name, picture and size.
+pub const LOGO: &str = "vana online logo";
+pub const LOGO_PNG: &[u8] = include_bytes!("../../assets/vana-online.png");
+pub const LOGO_SIZE: [u32; 2] = [900, 450];
+
 /// Design-space shift that centres the logo art (cell 1 of sprite 0 spans x 80..744).
 pub const CENTRE_SHIFT: f32 = 100.0;
 
@@ -106,8 +111,19 @@ pub fn title_screen(lobby: &UiFile, style: &SpriteLib, w: f32, h: f32, st: &Titl
     }
     if let Some(s) = lib.sprites.first() {
         // The whole sprite sits at the window's position (FUN_10245120), so the copyright moves with the art.
-        for c in s.cells.iter().skip(1) {
+        for c in s.cells.iter().skip(2) {
             b.push_cell(lobby, c, st.shift * sx, 0.0, sx, sy, 0xf080_8080, 0);
+        }
+        // Our name where the game's logo (cell 1) was, in its own proportions whatever the window's.
+        if let Some(c) = s.cells.get(1) {
+            let ([x0, y0], [x1, y1]) = (c.corners[0].map(f32::from), c.corners[3].map(f32::from));
+            // On a phone the log-in form reaches higher; the name stays above it.
+            let (y0, y1) = if h < 520.0 { (y0 * 0.5, y1 * 0.72) } else { (y0, y1) };
+            let (bw, bh) = ((x1 - x0) * sx, (y1 - y0) * sy);
+            let k = (bw / LOGO_SIZE[0] as f32).min(bh / LOGO_SIZE[1] as f32);
+            let (lw, lh) = (LOGO_SIZE[0] as f32 * k, LOGO_SIZE[1] as f32 * k);
+            let (cx, cy) = ((st.shift + (x0 + x1) / 2.0) * sx, (y0 + y1) / 2.0 * sy);
+            b.push_image(LOGO, (cx - lw / 2.0).trunc(), (cy - lh / 2.0).trunc(), lw, lh, [1.0; 4]);
         }
     }
 
