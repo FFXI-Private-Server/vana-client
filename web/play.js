@@ -164,6 +164,10 @@ function fail(t) {
   say(t);
 }
 
+// Full screen is the player's choice, with the button in the header or on the pad. The client asks for it too, at every
+// start, when its Window Mode setting (kept in this browser) is not a window.
+for (const f of ['requestFullscreen', 'webkitRequestFullscreen']) document.getElementById('game')[f] = async () => {};
+
 // The game's first pictures end the waiting. A graphics card that gives up is told to the player.
 if (globalThis.GPUCanvasContext) {
   const next = GPUCanvasContext.prototype.getCurrentTexture;
