@@ -162,7 +162,26 @@ function download() {
 function fail(t) {
   document.getElementById('wait').hidden = false;
   say(t);
+  again.hidden = false;
+  over = true;
+  awake?.release().catch(() => {});
 }
+const again = document.getElementById('again');
+again.onclick = () => { over = true; location.reload(); };
+
+// The screen stays on while the game runs: a controller's buttons do not count as use of the computer, so it would go to
+// sleep in the middle of play and take the graphics with it. The browser lets go whenever the page is out of sight.
+let awake, asking = false, over = false;
+async function stayAwake() {
+  if (asking || over || !drawn || document.hidden || (awake && !awake.released)) return;
+  asking = true;
+  try {
+    awake = await navigator.wakeLock.request('screen');
+    if (over) awake.release();
+  } catch (e) { console.warn('the screen may turn off:', e.message); }
+  asking = false;
+}
+for (const e of ['visibilitychange', 'fullscreenchange']) document.addEventListener(e, stayAwake);
 
 // Full screen is the player's choice, with the button in the header or on the pad. The client asks for it too, at every
 // start, when its Window Mode setting (kept in this browser) is not a window.
@@ -177,6 +196,7 @@ if (globalThis.GPUCanvasContext) {
       drawn = true;
       document.getElementById('wait').hidden = true;
       begin();
+      stayAwake();
       GPUCanvasContext.prototype.getCurrentTexture = next;
       setTimeout(() => { delete globalThis.vanaFirst; }, 20000);
     }
@@ -187,7 +207,7 @@ if (globalThis.GPUCanvasContext) {
     const device = await ask.call(this, d);
     card = `${this.info?.vendor ?? ''} ${this.info?.architecture ?? ''}`;
     device.addEventListener('uncapturederror', (e) => graphics(e.error.message));
-    device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped (${i.message || 'no reason given'}). Close other apps and tabs and reload this page.`); });
+    device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped. This can happen when the computer goes to sleep. Reload to log in again. If it keeps happening, close other apps and tabs. (${i.message || 'no reason given'})`); });
     return device;
   };
 }
@@ -247,9 +267,9 @@ async function start() {
   here.searchParams.set('gameserver', 'ffxi.online');
   history.replaceState(null, '', here);
   // A closed tab leaves the character standing in the world for a while.
-  addEventListener('beforeunload', (e) => e.preventDefault());
+  addEventListener('beforeunload', (e) => { if (!over) e.preventDefault(); });
   document.getElementById('game').focus();
-  setTimeout(() => { if (!drawn) say(`This is taking longer than it should.${last ? ` (${last})` : ''} You can keep waiting or reload this page.`); }, 45000);
+  setTimeout(() => { if (!drawn && playing) { say(`This is taking longer than it should.${last ? ` (${last})` : ''} You can keep waiting or reload this page.`); again.hidden = false; } }, 45000);
 }
 
 // The page is opened to play, so the downloads begin at once, but not for someone who saves data. The click starts the
