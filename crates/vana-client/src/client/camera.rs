@@ -776,6 +776,15 @@ fn spring(c: &mut LockCam, d_vec: Vec3, push: bool, k: f32, ground: Option<&Grou
     pushed
 }
 
+/// The options a character comes in with. In the browser (`web`) the view starts all the way out; the wheel and the
+/// zoom keys work from there.
+pub fn opening(mut v: crate::gamecfg::Values, web: bool) -> crate::gamecfg::Values {
+    if web {
+        v.set(0x49, FOCAL_MIN as u32);
+    }
+    v
+}
+
 /// Section 3: the zoom keys and wheel change the focal length (config 0x49), both keys ease it back to 350.
 fn zoom(w: &mut World, ticks: f32, inp: &Inputs) {
     let before = live_focal(w);
@@ -899,6 +908,16 @@ pub fn view(w: &World) -> Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The browser starts zoomed out, the installed game where the player left it.
+    #[test]
+    fn opens_zoomed_out_in_the_browser() {
+        let mut v = crate::gamecfg::Values::default();
+        assert_eq!(opening(v.clone(), true).get(0x49), FOCAL_MIN as u32);
+        v.set(0x49, 600);
+        assert_eq!(opening(v.clone(), true).get(0x49), FOCAL_MIN as u32);
+        assert_eq!(opening(v, false).get(0x49), 600);
+    }
 
     /// The both-keys reset reaches 350 and ends at any frame rate (the integer config once rounded it to a standstill,
     /// leaving the keys dead), and the keys zoom 6 a tick at 300 fps as at 30.

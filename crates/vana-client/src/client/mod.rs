@@ -11377,7 +11377,10 @@ impl App {
                             inv_flags: 0,
                             npc_names: HashMap::new(),
                             motion_files: Default::default(),
-                            game: self.cfg.game.for_character(Some(&login.name)),
+                            game: camera::opening(
+                                self.cfg.game.for_character(Some(&login.name)),
+                                cfg!(target_arch = "wasm32"),
+                            ),
                             config: None,
                             volume_dirty: true,
                             game_save: false,
