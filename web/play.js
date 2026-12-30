@@ -3,8 +3,8 @@
 import init, * as vana from './pkg/vana_client.js';
 import { begin, fill, firstLook } from './touch.js';
 
+let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
-let GAME = 'files';
 const SERVER = '64.111.48.22';
 
 // The desktop's graphics API lets a shader sample textures behind any condition; WGSL asks for this to say so.
@@ -68,14 +68,107 @@ function keep(db) {
 /** A step that goes over the network: three tries, and the message says which it was. */
 async function tries(what, f) {
   for (let n = 1; ; n++) {
-    try { return await f(); } catch (e) {
+    try { return await f(n); } catch (e) {
       if (n === 3) throw new Error(`${what} (${e.message || e})`);
       console.warn(what, e);
-      say('The connection dropped. Trying again…');
       await new Promise((ok) => setTimeout(ok, n * 1500));
     }
   }
 }
+
+// How much of the start is here: bytes, unpacked.
+const got = { now: 0, all: 0, known: false };
+const tell = () => { if (playing && !drawn) say(!got.known ? 'Loading the game…' : got.now < got.all ? `Loading the game… ${Math.floor(got.now / got.all * 100)}%` : 'Starting the game…'); };
+async function count(answer, add) {
+  for (const from = answer.body.getReader(); ;) {
+    const { done, value } = await from.read();
+    if (done) return;
+    add(value.length);
+    tell();
+  }
+}
+
+/** The three downloads of a start, all at once: the list of the game's files, the program, and the files the title and
+ * log-in screens read (first.txt), which the client would otherwise ask for one after another. */
+let coming;
+function download() {
+  if (coming) return coming;
+  const list = tries('The list of the game’s files didn’t load.', async () => {
+    const a = await fetch('files/manifest.txt', { cache: 'no-cache' });
+    if (!a.ok) throw new Error('The game’s files are being updated. Please try again in a few minutes.');
+    const text = await a.text();
+    // The files are kept by the browser under this version's address, so an update is never mixed with older ones.
+    return { text, base: new URL(`files/v${Math.floor(Date.parse(a.headers.get('last-modified')) / 1000) || 0}`, location.href).href };
+  });
+  const size = import('./pkg/size.js').then((m) => m.program, () => 43e6).then((n) => { got.all += n; });
+  const program = (async () => {
+    await size;
+    return tries('The game program didn’t load.', async () => {
+      const a = await fetch(new URL('./pkg/vana_client_bg.wasm', import.meta.url));
+      let seen = 0;
+      // The answer itself goes to the compiler: the browser keeps what it compiled only for that one.
+      count(a.clone(), (n) => { seen += n; got.now += n; }).catch(() => { got.now -= seen; });
+      return WebAssembly.compileStreaming(a);
+    });
+  })();
+  const first = (async () => {
+    const [{ text, base }, names] = [await list, await fetch('first.txt').then((a) => a.text())];
+    const sizes = new Map(text.split('\n').map((l) => { const at = l.indexOf(' '); return [l.slice(at + 1), +l.slice(0, at)]; }));
+    const todo = names.split('\n').filter((n) => sizes.has(n)).sort((a, b) => sizes.get(b) - sizes.get(a));
+    for (const n of todo) got.all += sizes.get(n);
+    await size;
+    got.known = true;
+    globalThis.vanaFirst = new Map();
+    await Promise.all(Array.from({ length: 8 }, async () => {
+      for (let n; (n = todo.shift());) {
+        try {
+          const b = await (await fetch(`${base}/${n.split('/').map(encodeURIComponent).join('/')}`)).arrayBuffer();
+          if (b.byteLength === sizes.get(n)) vanaFirst.set(`${base}/${n}`, new Uint8Array(b));
+        } catch (e) { console.warn(n, e); } // the client asks for it again itself
+        got.now += sizes.get(n);
+        tell();
+      }
+    }));
+  })();
+  coming = Promise.all([list, program, first]);
+  // Failed: the next press of the button starts over.
+  coming.catch(() => { coming = undefined; got.now = got.all = 0; got.known = false; });
+  return coming;
+}
+
+/** The page's own words over the game again: something went wrong. */
+function fail(t) {
+  document.getElementById('wait').hidden = false;
+  say(t);
+}
+
+// The game's first pictures end the waiting. A graphics card that gives up is told to the player.
+if (globalThis.GPUCanvasContext) {
+  const next = GPUCanvasContext.prototype.getCurrentTexture;
+  let n = 0;
+  GPUCanvasContext.prototype.getCurrentTexture = function () {
+    if (++n === 3) {
+      drawn = true;
+      document.getElementById('wait').hidden = true;
+      begin();
+      GPUCanvasContext.prototype.getCurrentTexture = next;
+      setTimeout(() => { delete globalThis.vanaFirst; }, 20000);
+    }
+    return next.call(this);
+  };
+  const ask = GPUAdapter.prototype.requestDevice;
+  GPUAdapter.prototype.requestDevice = async function (d) {
+    const device = await ask.call(this, d);
+    device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped (${i.message || 'no reason given'}). Close other apps and tabs and reload this page.`); });
+    return device;
+  };
+}
+const trouble = (t) => { last = String(t).slice(0, 300); if (playing && !drawn) say(`The game didn’t start: ${last}`); };
+// Ours only: the statistics tags fail too when they are blocked.
+const ours = new URL('.', import.meta.url).href;
+addEventListener('error', (e) => { if (e.filename?.startsWith(ours)) trouble(e.message); });
+addEventListener('unhandledrejection', (e) => { if (e.reason?.stack?.includes(ours)) trouble(e.reason.message); });
+{ const old = console.error; console.error = (...a) => { old(...a); if (/panicked|worker/.test(a[0])) trouble(a.join(' ')); }; }
 
 /** The memory all threads share. A phone may not set aside 4 GB of addresses: it is asked for less until it agrees. */
 function room() {
@@ -88,14 +181,10 @@ function room() {
 async function start() {
   if (!globalThis.crossOriginIsolated) throw new Error('This page needs a secure connection (https).');
   if (!navigator.gpu) throw new Error('This browser can’t run the game yet. Please use a current Chrome, Edge or Safari.');
-  const [answer, list] = await tries('The list of the game’s files didn’t load.', async () => {
-    const a = await fetch(`${GAME}/manifest.txt`, { cache: 'no-cache' });
-    return [a, await a.text()];
-  });
-  if (!answer.ok) throw new Error('The game’s files are being updated. Please try again in a few minutes.');
-  // The files are kept by the browser under this version's address, so an update is never mixed with older ones.
-  GAME += `/v${Math.floor(Date.parse(answer.headers.get('last-modified')) / 1000) || 0}`;
-  if (!await navigator.gpu.requestAdapter()) {
+  // Right after the page opened the browser may still be getting its graphics ready.
+  let card = await navigator.gpu.requestAdapter();
+  for (let n = 0; !card && n < 8; n++) { await new Promise((ok) => setTimeout(ok, 500)); card = await navigator.gpu.requestAdapter(); }
+  if (!card) {
     // Chrome on Linux has the API but no graphics card behind it until it is started with Vulkan.
     const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
     if (linux) {
@@ -106,8 +195,10 @@ async function start() {
       ? 'Chrome on Linux can’t use this computer’s graphics card yet. These two steps usually fix it.'
       : 'The browser can’t use this computer’s graphics card. Turn on “Use graphics acceleration when available” in the browser’s settings, restart it and update the graphics driver.');
   }
-  say('Loading the game… the first time takes a little longer.');
-  compiled = await tries('The game program didn’t load.', () => WebAssembly.compileStreaming(fetch(new URL('./pkg/vana_client_bg.wasm', import.meta.url))));
+  tell();
+  const [{ text: list, base }, program] = await download();
+  compiled = program;
+  tell();
   memory = room();
   await init({ module_or_path: compiled, memory });
   vana.web_init();
@@ -118,24 +209,30 @@ async function start() {
   addEventListener('pagehide', () => keep(db));
   const look = firstLook();
   if (look) vana.web_phone(look, screen.width, screen.height);
-  await vana.web_start(new URL(GAME, location.href).href, list, SERVER);
+  await vana.web_start(base, list, SERVER);
   // The address says a game is on, so the site's statistics can count play apart from visits to this page.
   const here = new URL(location.href);
   here.searchParams.set('gameserver', 'ffxi.online');
   history.replaceState(null, '', here);
   // A closed tab leaves the character standing in the world for a while.
   addEventListener('beforeunload', (e) => e.preventDefault());
-  document.getElementById('wait').hidden = true;
   document.getElementById('game').focus();
-  begin();
+  setTimeout(() => { if (!drawn) say(`This is taking longer than it should.${last ? ` (${last})` : ''} You can keep waiting or reload this page.`); }, 45000);
 }
 
-// Nothing is fetched before the player has read what this is. The click also lets the page play sound.
-document.getElementById('go').onclick = () => {
+// The page is opened to play, so the downloads begin at once, but not for someone who saves data. The click starts the
+// game, which also lets the page play sound.
+if (globalThis.crossOriginIsolated && navigator.gpu && !navigator.connection?.saveData) download().catch(() => {});
+const go = document.getElementById('go');
+go.onclick = () => {
   document.getElementById('ask').hidden = true;
+  go.textContent = 'Play now';
   document.body.className = 'playing';
   scrollTo(0, 0);
   fill();
+  playing = true;
   say('Loading the game…');
-  start().catch((e) => { console.error(e); say(e.message || String(e)); document.body.className = ''; });
+  start().catch((e) => { console.error(e); say(e.message || String(e)); document.body.className = ''; playing = false; document.getElementById('ask').hidden = false; });
 };
+// Pressed before this script was here.
+if (go.dataset.early) go.click();

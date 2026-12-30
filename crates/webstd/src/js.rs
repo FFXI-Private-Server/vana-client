@@ -7,6 +7,9 @@ export function ws_on_main() { return typeof document !== 'undefined'; }
 // With `len`, only that many bytes from `from` on.
 export function ws_read(url, from, len) {
     const main = typeof document !== 'undefined';
+    // What the page fetched ahead (web/play.js).
+    const here = main && globalThis.vanaFirst?.get(decodeURIComponent(url));
+    if (here) return len ? here.slice(from, from + len) : here;
     let x;
     // A dropped connection or a busy server is tried again; a file that is not there is not.
     for (let n = 0; ; n++) {

@@ -45,7 +45,11 @@ debug = true
 gpu-allocator = { git = "https://github.com/lenonk/gpu-allocator", rev = "eb8f2afb10c87953852422626c68049aa6d2b1ad" }
 cpal = { git = "https://github.com/lenonk/cpal", rev = "813764ce5fceb151e13d236df92f5f09c6a74281" }
 
-# The browser build (docs/web.md): release without debug info.
+# The browser build: release without debug info, small (a phone downloads and compiles all of it; frames took no longer).
 [profile.web]
 inherits = "release"
 debug = false
+incremental = false
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
