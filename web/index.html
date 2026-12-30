@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Play FFXI Online now without installing</title>
 <meta name="description" content="Play Final Fantasy XI on the FFXI Online server in your browser. Nothing to install.">
 <link rel="icon" href="/favicon.ico">
@@ -67,6 +67,35 @@ footer a { color: #a9b3d6; }
 #wait a { color: #ffe4a0; }
 #linux { max-width: 44rem; }
 #linux pre { margin: 12px 0; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; background: #060b1f; border: 1px solid #3a4a80; border-radius: 5px; user-select: all; }
+/* Phones (touch.js): the game takes the whole screen; the site's header comes back with the pad's menu button. */
+.phone { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+.phone .playing { position: fixed; inset: 0; height: auto; overscroll-behavior: none; }
+.phone:not(.site) .playing .top { display: none; }
+.phone .playing #game { touch-action: none; }
+#pad { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 700 13px/1 "Alegreya Sans", system-ui, sans-serif; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); --s: clamp(38px, 12.5vmin, 58px); }
+#pad[hidden], #pad [hidden] { display: none; }
+#pad button, #stick { pointer-events: auto; touch-action: none; margin: 0; padding: 0; color: #fff; background: #0b133073; border: 1.5px solid #ffffff80; -webkit-tap-highlight-color: transparent; font: inherit; text-shadow: 0 1px 2px #000; }
+#pad button.on { background: #f3cf7ab3; border-color: #fff; }
+#pad .left, #pad .right { position: absolute; bottom: max(12px, env(safe-area-inset-bottom)); width: calc(var(--s) * 3.1); display: grid; gap: calc(var(--s) * .22); }
+#pad .left { left: calc(14px + env(safe-area-inset-left)); }
+#pad .right { right: calc(14px + env(safe-area-inset-right)); }
+#stick { position: relative; width: calc(var(--s) * 2.6); height: calc(var(--s) * 2.6); border-radius: 50%; }
+#stick i { position: absolute; inset: 27%; border-radius: 50%; background: #ffffff8c; border: 1.5px solid #fff; }
+#pad .cross, #pad .four { display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); }
+#pad .cross { width: calc(var(--s) * 2.4); height: calc(var(--s) * 2.4); }
+#pad .cross button { border-radius: 7px; }
+#pad .four { width: calc(var(--s) * 3.1); height: calc(var(--s) * 3.1); }
+#pad .four button { border-radius: 50%; display: grid; place-content: center; }
+#pad .four b { font-size: 18px; } #pad .four small { font-size: 10.5px; font-weight: 700; }
+#pad .n { grid-area: 1 / 2; } #pad .w { grid-area: 2 / 1; } #pad .e { grid-area: 2 / 3; } #pad .s { grid-area: 3 / 2; }
+#pad .row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+#pad .row button, #pad .bar button { height: calc(var(--s) * .78); border-radius: 8px; }
+#pad .bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+#pad .bar button { min-width: 46px; padding: 0 9px; height: 32px; }
+#pad.off .left, #pad.off .right, #pad.bare .left, #pad.bare .right, #pad.typing .left, #pad.typing .right { display: none; }
+#type { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
+#turn { display: none; }
+@media (orientation: portrait) { .phone .playing #turn { display: block; position: absolute; z-index: 3; left: 16px; right: 16px; top: 52px; margin: 0; padding: 10px; text-align: center; background: #0b1330e6; border: 1px solid #c9d2f0; border-radius: 6px; pointer-events: none; } #pad { --s: 13vw; } }
 </style>
 </head>
 <body>
@@ -91,6 +120,22 @@ footer a { color: #a9b3d6; }
 </script>
 <main>
 <canvas id="game" tabindex="0"></canvas>
+<div id="pad" hidden>
+<div class="bar">
+<button type="button" data-do="site" aria-label="Site menu">☰</button><button type="button" data-do="chat">Chat</button><button type="button" data-do="keys">Keyboard</button><button type="button" data-do="pad">Pad</button><button type="button" data-do="full">Full screen</button>
+</div>
+<div class="left">
+<div class="row"><button type="button" data-b="lt">Ctrl</button><button type="button" data-b="lb">Run</button></div>
+<div class="cross"><button type="button" class="n" data-b="up" aria-label="Up">▲</button><button type="button" class="w" data-b="left" aria-label="Left">◀</button><button type="button" class="e" data-b="right" aria-label="Right">▶</button><button type="button" class="s" data-b="down" aria-label="Down">▼</button></div>
+<div id="stick"><i></i></div>
+</div>
+<div class="right">
+<div class="row"><button type="button" data-b="l3">Lock</button><button type="button" data-b="rt">Alt</button></div>
+<div class="four"><button type="button" class="n" data-b="y"><b>Y</b><small>Window</small></button><button type="button" class="w" data-b="x"><b>X</b><small>Menu</small></button><button type="button" class="e" data-b="b"><b>B</b><small>Back</small></button><button type="button" class="s" data-b="a"><b>A</b><small>OK</small></button></div>
+</div>
+<input id="type" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Type in the game" tabindex="-1">
+</div>
+<p id="turn">Turn your phone sideways to play.</p>
 <div id="wait">
 <h1>Play now without installing</h1>
 <div id="ask">

@@ -1207,6 +1207,20 @@ impl Config {
         out
     }
 
+    /// A phone in the browser (web/touch.js), in place of a first start's sizes: Interface Size `interface`, retail's
+    /// menus laid out 480 lines high for a `screen` held sideways, and what a phone's GPU has least room for off.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    pub fn phone(&mut self, interface: u32, screen: [u32; 2]) {
+        self.first_start = false;
+        self.modern_scale = interface.clamp(MODERN_SCALE.0, MODERN_SCALE.1);
+        let (long, short) = (screen[0].max(screen[1]), screen[0].min(screen[1]).max(1));
+        self.set_tool("0037", (480 * long / short).clamp(640, 1280));
+        self.set_tool("0038", 480);
+        self.set_tool("0017", 0);
+        self.anisotropy = 1;
+        self.draw_distance = 100;
+    }
+
     /// Window size (0001 / 0002).
     pub fn window_size(&self) -> [u32; 2] {
         [self.tool("0001"), self.tool("0002")].map(|v| v.clamp(320, 16384))
@@ -1276,6 +1290,13 @@ mod tests {
         c.set_tool("0034", 3);
         c.low_spec_defaults(GpuClass::LowSpec, [1280, 800], Some([720, 720]));
         assert_eq!((c.tool("0003"), c.tool("0004")), (0, 0));
+    }
+
+    #[test]
+    fn phone_sizes() {
+        let mut c = Config { first_start: true, ..Default::default() };
+        c.phone(500, [390, 844]);
+        assert_eq!((c.first_start, c.modern_scale, c.tool("0037"), c.tool("0038")), (false, MODERN_SCALE.1, 1038, 480));
     }
 
     /// 2026-11-16: Per Character turned off on Nine's RDM (on there, off everywhere else) left the mod off, the new
