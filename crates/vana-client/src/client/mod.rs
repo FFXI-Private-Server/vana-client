@@ -17917,10 +17917,16 @@ impl App {
                 // The mods switched in the page's Options menu (web.rs).
                 #[cfg(target_arch = "wasm32")]
                 {
+                    let character = uiconf::character(&world.world_name, &world.name);
+                    let job = uiconf::job_of(world).map(str::to_string);
                     for s in crate::web::take_switches() {
                         let set = |list: &mut Vec<crate::config::ModRef>| {
-                            list.retain(|r| r.name != s.id);
-                            list.push(crate::config::ModRef::new(s.id.clone(), s.on));
+                            if !list.iter().any(|r| r.name == s.id) {
+                                list.push(crate::config::ModRef::new(s.id.clone(), false));
+                            }
+                            for r in list.iter_mut().filter(|r| r.name == s.id) {
+                                r.switch(Some(&character), job.as_deref(), s.on);
+                            }
                         };
                         set(&mut self.cfg.mods);
                         if let Some(o) = world.settings.as_mut() {
@@ -17932,7 +17938,7 @@ impl App {
                         changes.extend(lua::switched(&s.id, s.on, &s.settings));
                         save = true;
                     }
-                    crate::web::show_mods(&self.cfg.mods);
+                    crate::web::show_mods(&self.cfg.mods, &world.name, &character, job.as_deref());
                 }
                 if !changes.is_empty() {
                     let toggled = changes.iter().any(|c| c.1 == lua::ENABLED);

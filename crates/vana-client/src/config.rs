@@ -716,7 +716,8 @@ pub struct ModRef {
 
 impl ModRef {
     pub fn new(name: impl Into<String>, enabled: bool) -> Self {
-        ModRef { name: name.into(), enabled, ..Default::default() }
+        // In a browser every mod is switched per character (the page's Options menu).
+        ModRef { name: name.into(), enabled, per_character: cfg!(target_arch = "wasm32"), ..Default::default() }
     }
 
     /// The key of `on` this character and job switch (none without a scope, or before the scope's job or character

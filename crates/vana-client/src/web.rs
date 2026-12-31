@@ -90,6 +90,13 @@ pub async fn web_start(base: String, list: String, server: String) -> Result<(),
     let mut cfg = config::Config::load();
     cfg.game_dir = std::fs::GAME.into();
     cfg.installed = true;
+    // Mods switched before each character had its own: every character starts from those.
+    if cfg.mods.iter().any(|m| !m.per_character) {
+        cfg.mods.iter_mut().for_each(|m| m.per_character = true);
+        if let Err(e) = cfg.save() {
+            log::warn!("saving the config: {e:#}");
+        }
+    }
     if let Some([interface, w, h]) = PHONE.lock().unwrap().take() {
         cfg.phone(interface, [w, h]);
         if let Err(e) = cfg.save() {
@@ -117,7 +124,7 @@ pub fn web_mods(files: &str) {
 
 /// The page's Options menu: mods to switch, waiting for the character to be in the world.
 static SWITCHES: std::sync::Mutex<Vec<Switch>> = std::sync::Mutex::new(Vec::new());
-/// The mods that are on, once in the world.
+/// The character in the world, then the names of its mods that are on.
 static MODS_ON: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
 
 /// A mod's switch on the page. `settings` are the ones (all off or on) that make it show something.
@@ -136,12 +143,16 @@ pub fn take_switches() -> Vec<Switch> {
     std::mem::take(&mut SWITCHES.lock().unwrap())
 }
 
-/// The names of the mods that are on, for the page's menu to follow (the game's own Mods window switches them too).
-pub fn show_mods(mods: &[config::ModRef]) {
-    let on = || mods.iter().filter(|m| m.enabled).map(|m| &m.name);
+/// Which mods are on for character `name` (`key` in ModRef::on), for the page's menu to follow (the game's own Mods
+/// window switches them too).
+pub fn show_mods(mods: &[config::ModRef], name: &str, key: &str, job: Option<&str>) {
+    let now = || {
+        let on = mods.iter().filter(|m| m.active(Some(key), job) == Some(true));
+        std::iter::once(name).chain(on.map(|m| m.name.as_str()))
+    };
     let mut held = MODS_ON.lock().unwrap();
-    if !held.as_ref().is_some_and(|h| h.iter().eq(on())) {
-        *held = Some(on().cloned().collect());
+    if !held.as_ref().is_some_and(|h| h.iter().map(String::as_str).eq(now())) {
+        *held = Some(now().map(str::to_string).collect());
     }
 }
 

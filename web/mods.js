@@ -96,6 +96,7 @@ export function menu() {
   const to = document.querySelector('#options > div');
   const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; };
   make('p', 'Add-ons for the game. They switch on and off while you play. More settings are in the game: Menu, Mods.', to);
+  make('p', 'Each character has its own. What you pick before logging in is for the character you log in with.', to).id = 'whose';
   for (const [name, list] of MODS) {
     const set = document.createElement('fieldset');
     make('legend', name, set);
@@ -131,6 +132,8 @@ export async function give(program) {
 export function follow() {
   const now = vana?.web_mods_on();
   if (!now) return;
+  const who = `These are ${now.shift()}’s. Each character has its own.`, line = document.getElementById('whose');
+  if (line.textContent !== who) line.textContent = who;
   const before = state.todo.size;
   for (const id of state.todo) if (sent.has(id) && now.includes(id) === state.on.has(id)) { state.todo.delete(id); sent.delete(id); }
   if (before !== state.todo.size) write();
