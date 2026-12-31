@@ -3,6 +3,7 @@
 import init, * as vana from './pkg/vana_client.js';
 import { begin, choose, fill, firstLook, phone, touch } from './touch.js';
 import * as mods from './mods.js';
+import { keeper } from './kept.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
@@ -73,29 +74,58 @@ const store = (name) => new Promise((ok, no) => {
   r.onerror = () => no(r.error);
 });
 
+/** A character's own files (macros, equipment sets, map markers): /beta and /play keep them in one place. */
+const own = (path) => /\/user\//i.test(path);
+const filled = (bytes) => { let n = 0; for (const b of bytes) if (b) n++; return n; };
+
+let kept;
 async function restore() {
   try {
-    const db = await store(beta ? 'ffxi-online-beta' : 'ffxi-online');
     const all = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-    const read = async (from) => { const s = from.transaction('files').objectStore('files'); return Promise.all([all(s.getAllKeys()), all(s.getAll())]); };
-    let [keys, values] = await read(db);
-    if (beta && !keys.length) {
-      [keys, values] = await read(await store('ffxi-online'));
+    const read = async (from) => { const s = from.transaction('files').objectStore('files'); const [k, v] = await Promise.all([all(s.getAllKeys()), all(s.getAll())]); return new Map(k.map((p, i) => [p, v[i]])); };
+    const main = await store('ffxi-online');
+    const files = await read(main);
+    let db = main;
+    if (beta) {
+      db = await store('ffxi-online-beta');
+      const here = await read(db);
       const s = db.transaction('files', 'readwrite').objectStore('files');
-      keys.forEach((k, i) => s.put(values[i], k));
+      if (!here.size) for (const [k, v] of files) if (!own(k)) s.put(v, k);
+      if (here.size) for (const k of files.keys()) if (!own(k)) files.delete(k);
+      const old = [];
+      for (const [k, v] of here) {
+        if (!own(k)) { files.set(k, v); continue; }
+        // From when /beta had its own: the one with more in it stays.
+        if (!files.has(k) || filled(v) > filled(files.get(k))) { files.set(k, v); old.push([k, v]); }
+        s.delete(k);
+      }
+      if (old.length) { const m = main.transaction('files', 'readwrite').objectStore('files'); for (const [k, v] of old) m.put(v, k); }
     }
-    keys.forEach((k, i) => vana.web_put(k, values[i]));
-    return db;
+    kept = await keeper({
+      who: () => vana.web_who(),
+      put: (k, v) => { vana.web_put(k, v); main.transaction('files', 'readwrite').objectStore('files').put(v, k); },
+      reread: () => vana.web_reread(),
+    }).catch((e) => console.warn('macros stay in this browser:', e));
+    for (const [k, v] of files) { vana.web_put(k, v); if (own(k)) kept?.has(k, v); }
+    // Without this a browser that runs out of space may throw the files away.
+    navigator.storage?.persist?.().catch(() => {});
+    return { main, db };
   } catch (e) {
     console.warn('settings are not kept in this browser:', e);
   }
 }
 
-function keep(db) {
+function keep(stores) {
+  if (!stores) return;
   const changed = vana.web_changed();
-  if (!db || !changed.length) return;
-  const s = db.transaction('files', 'readwrite').objectStore('files');
-  for (const [path, bytes] of changed) if (bytes) s.put(bytes, path); else s.delete(path);
+  for (const [db, list] of [[stores.main, changed.filter(([p]) => own(p))], [stores.db, changed.filter(([p]) => !own(p))]]) {
+    if (!list.length) continue;
+    const s = db.transaction('files', 'readwrite').objectStore('files');
+    for (const [path, bytes] of list) {
+      if (bytes) s.put(bytes, path); else s.delete(path);
+      if (own(path)) kept?.has(path, bytes);
+    }
+  }
 }
 
 /** A step that goes over the network: three tries, and the message says which it was. */
@@ -269,8 +299,11 @@ async function start() {
   new Worker(new URL('./net.js', import.meta.url), { type: 'module' }).postMessage({ compiled, memory });
   const db = await restore();
   await mods.give(vana).catch((e) => console.warn('no mods:', e));
-  setInterval(() => { keep(db); mods.follow(); }, 2000);
-  addEventListener('pagehide', () => keep(db));
+  const save = (last) => { keep(db); kept?.follow(last).catch((e) => console.warn(e)); };
+  setInterval(() => { save(false); mods.follow(); }, 2000);
+  addEventListener('pagehide', () => save(true));
+  // A phone may never come back to a page it put away.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   const look = firstLook();
   if (look) vana.web_phone(look, screen.width, screen.height);
   await vana.web_start(base, list, SERVER);

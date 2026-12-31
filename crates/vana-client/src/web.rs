@@ -59,6 +59,34 @@ pub fn web_put(path: &str, bytes: Vec<u8>) {
     std::fs::put(path, bytes);
 }
 
+/// The character that is playing, for the page to keep its files on the server: the account, the code of this login,
+/// the character's id and the folder of its files, a line each. Empty before one is chosen.
+#[wasm_bindgen]
+pub fn web_who() -> String {
+    WHO.lock().map(|w| w.clone()).unwrap_or_default()
+}
+
+static WHO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+pub(crate) fn chosen(account: u32, code: &[u8; 16], character: u32, dir: &std::path::Path) {
+    let code: String = code.iter().map(|b| format!("{b:02x}")).collect();
+    if let Ok(mut w) = WHO.lock() {
+        *w = format!("{account}\n{code}\n{character}\n{}", dir.display());
+    }
+}
+
+/// The character's files came from the server: the game reads them again before it writes any.
+#[wasm_bindgen]
+pub fn web_reread() {
+    REREAD.store(true, std::sync::atomic::Ordering::Release);
+}
+
+static REREAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn take_reread() -> bool {
+    REREAD.swap(false, std::sync::atomic::Ordering::AcqRel)
+}
+
 /// What was written since the last call, for the page to keep: [path, bytes or null] pairs.
 #[wasm_bindgen]
 pub fn web_changed() -> js_sys::Array {

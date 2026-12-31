@@ -10793,6 +10793,11 @@ impl App {
                 ) {
                     Ok(codec) => {
                         let net = net::spawn(login.clone(), self.cfg.username.clone(), codec, self.cfg.gm_window);
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some((account, code)) = &login.lsb {
+                            let dir = macros::folder(&self.cfg.ffxi_dir(), login.char_id);
+                            crate::web::chosen(*account, code, login.char_id, &dir);
+                        }
                         self.status = format!("Connecting to {}:{}...", login.map.0, login.map.1);
                         let features = if let Phase::Characters { features, .. } = &self.phase { *features } else { 0 };
                         let pol = login.lsb.map(|(account, hash)| crate::net::profile::Cred {
@@ -15512,6 +15517,17 @@ impl App {
             m.hold_wait(sub_up);
         }
         let by_mod = world.macros.as_ref().is_some_and(|m| m.by_mod());
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mon = monstrosity::active(world);
+            if let Some(m) = world.macros.as_mut() {
+                if crate::web::take_reread() {
+                    m.reread();
+                    world.equipsets = Some(equipsets::EquipSets::new(m.dir().to_path_buf()));
+                }
+                m.autosave(mon);
+            }
+        }
         if let Some(line) = world.macros.as_mut().filter(|_| !sub_up).and_then(|m| m.step(dt * 60.0)) {
             let line = crate::dat::font::decode_sjis(&line);
             if by_mod {

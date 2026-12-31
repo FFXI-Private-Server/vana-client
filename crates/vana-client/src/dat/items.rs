@@ -414,7 +414,7 @@ fn custom(it: &mut Item) {
         it.article = 0;
         it.singular = "New Year's ring".into();
         it.plural = "New Year's rings".into();
-        it.description = "Dec. 31 and Jan. 1: Experience points x2\nCustom item, only on FFXI Online".into();
+        it.description = "Dec. 31 to Jan. 5: Experience points x2\nCustom item, only on FFXI Online".into();
     }
 }
 

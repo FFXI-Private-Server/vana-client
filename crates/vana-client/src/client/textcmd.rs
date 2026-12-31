@@ -316,13 +316,25 @@ fn cut(s: &mut String) {
 }
 
 /// FUN_10077c30: a name of 3..15 ASCII letters becomes Xxxx; anything else stays as typed (None).
+/// Ours: the server's AI players are called "[AI]Bert".
 pub(super) fn name_case(s: &str) -> Option<String> {
+    if let Some(rest) = after_ai_tag(s) {
+        return (s.len() <= 15 && !rest.starts_with('['))
+            .then(|| name_case(rest))
+            .flatten()
+            .map(|n| format!("[AI]{n}"));
+    }
     if !(3..=15).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_alphabetic()) {
         return None;
     }
     let mut out = s.to_ascii_lowercase();
     out[..1].make_ascii_uppercase();
     Some(out)
+}
+
+/// What follows the "[AI]" of an AI player's name.
+pub(super) fn after_ai_tag(s: &str) -> Option<&str> {
+    s.get(..4).filter(|t| t.eq_ignore_ascii_case("[AI]")).map(|_| &s[4..])
 }
 
 /// FUN_10079a00: decimal, "0x" / "$" hex, "%" binary.
@@ -3242,6 +3254,15 @@ fn bstpet(w: &mut World, args: &[String], mode: Mode) -> Done {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_ai_players() {
+        assert_eq!(super::name_case("bERT").as_deref(), Some("Bert"));
+        assert_eq!(super::name_case("[ai]bERT").as_deref(), Some("[AI]Bert"));
+        for bad in ["[AI]", "[AI]B1rt", "[AI]Abcdefghijkl", "[XX]Bert", "Be[rt", "[AI][AI]Bert", "\u{e9}\u{e9}\u{e9}"] {
+            assert_eq!(super::name_case(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn quoted_tokens() {
