@@ -23,11 +23,9 @@ local function zone_notes(zone)
 end
 
 -- One mark: a dot and its label, inside the box.
-local function mark(now, v, id, wx, wz, colour, label)
-  local px, py = game.map_pos(wx, wz)
-  if not px then return end
-  local sx = v.x + (v.ox + px - (v.cx - v.span / 2)) * v.side / v.span
-  local sy = v.y + (v.oy + py - (v.cy - v.span / 2)) * v.side / v.span
+local function mark_px(now, v, id, px, py, colour, label)
+  local sx = v.x + (px - (v.cx - v.span / 2)) * v.side / v.span
+  local sy = v.y + (py - (v.cy - v.span / 2)) * v.side / v.span
   if sx < v.x or sy < v.y or sx > v.x + v.side or sy > v.y + v.side then return end
   local u = hud.screen().ui_scale
   local r = 4 * u
@@ -40,12 +38,21 @@ local function mark(now, v, id, wx, wz, colour, label)
   end
 end
 
+local function mark(now, v, id, wx, wz, colour, label)
+  local px, py = game.map_pos(wx, wz)
+  if px then mark_px(now, v, id, v.ox + px, v.oy + py, colour, label) end
+end
+
 events.on("frame", function()
   local now = {}
   local ok, v = pcall(mods.call, "map-overlay", "view")
   if settings.get("on") and ok and v then
     for i, n in ipairs(zone_notes(v.zone)) do
       if (n.map or v.number) == v.number then mark(now, v, "note" .. i, n.x, n.z, NOTE, i .. ". " .. n.text) end
+    end
+    -- The markers of the map window, and of the overlay's own buttons.
+    for i, m in ipairs(game.map_marks and game.map_marks() or {}) do
+      mark_px(now, v, "marker" .. i, m.x, m.y, NOTE, m.name)
     end
     if settings.get("party") then
       local me = (game.player() or {}).id

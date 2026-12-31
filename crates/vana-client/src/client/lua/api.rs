@@ -1010,6 +1010,11 @@ pub(super) fn install(
     )?;
     game.set("party", lua.create_function(|lua, ()| party(lua))?)?;
     game.set("party_places", lua.create_function(|lua, ()| party_places(lua))?)?;
+    game.set("map_marks", lua.create_function(|lua, ()| map_marks(lua))?)?;
+    game.set(
+        "map_note",
+        lua.create_function(|lua, (x, y): (f64, f64)| push_op(lua, Op::MapNote(x.round() as i32, y.round() as i32)))?,
+    )?;
     game.set(
         "items",
         lua.create_function(|lua, bag: u8| {
@@ -2133,6 +2138,20 @@ fn party_places(lua: &Lua) -> mlua::Result<Table> {
         t.set("x", p[0])?;
         t.set("y", p[1])?;
         t.set("z", p[2])?;
+        out.push(t)?;
+    }
+    Ok(out)
+}
+
+/// game.map_marks(): the player's own markers on the map where we stand.
+fn map_marks(lua: &Lua) -> mlua::Result<Table> {
+    let w = world(lua)?;
+    let out = lua.create_table()?;
+    for m in w.over_marks.iter().flat_map(|(_, f)| &f.sets[0]).filter(|m| m.valid) {
+        let t = lua.create_table()?;
+        t.set("name", m.name.as_str())?;
+        t.set("x", m.px.0)?;
+        t.set("y", m.px.1)?;
         out.push(t)?;
     }
     Ok(out)

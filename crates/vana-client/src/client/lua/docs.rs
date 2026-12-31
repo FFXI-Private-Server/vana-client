@@ -1069,6 +1069,20 @@ pub const FUNCS: &[Func] = &[
     },
     Func {
         ns: "game",
+        name: "map_marks",
+        doc: "The player's own markers on the map where we stand, in map pixels (as game.map's origin); empty while the Map Overlay is shut.",
+        params: &[],
+        ret: "{name: string, x: integer, y: integer}[]",
+    },
+    Func {
+        ns: "game",
+        name: "map_note",
+        doc: "Opens the popup that names a new marker at a pixel of the map where we stand (as game.map's origin).",
+        params: &[("x", "number", ""), ("y", "number", "")],
+        ret: "",
+    },
+    Func {
+        ns: "game",
         name: "items",
         doc: "A bag's items in the list's order (0 inventory, 1 safe, 2 storage, 3 temporary, 4 locker, 5 satchel, 6 sack, 7 case, 8.. wardrobes).",
         params: &[("bag", "integer", "")],

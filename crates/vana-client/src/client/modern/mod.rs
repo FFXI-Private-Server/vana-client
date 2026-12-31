@@ -973,7 +973,7 @@ fn default_place(id: &str) -> Place {
         "regime" => at(0.0, 0.6),
         // The skillchain helper on the right edge, under the minimap.
         "skillchains" => at(-0.001, 0.25),
-        "minimap" => at(-0.001, 0.0353),
+        "minimap" => at(0.0, 0.125),
         // The command window: every window the command menu opens shows here. The item info rides the log as retail's
         // (mode 0, flag 0x1000).
         "window" => at(0.0047, 0.0347),

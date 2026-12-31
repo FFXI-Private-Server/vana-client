@@ -216,7 +216,7 @@ pub fn update(w: &mut World, gu: Option<&GameUi>, input: &mut super::input::Inpu
     if input.test(0x94, PRESS) {
         w.sounds.push(Ui::Cancel as u32);
         // Ours: over the map's note popup only the keyboard goes, and the next press cancels the note.
-        if w.map.as_ref().is_some_and(|m| m.note_text().is_some()) {
+        if super::map::note_text(w).is_some() {
             w.swkbd = None;
             input.consume();
             return;

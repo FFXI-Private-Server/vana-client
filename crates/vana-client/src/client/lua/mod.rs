@@ -36,6 +36,8 @@ use vm::Vm;
 
 /// What a mod asked the client to do, applied after the mod phase.
 pub(super) enum Op {
+    /// The popup for a marker at a map pixel.
+    MapNote(i32, i32),
     /// A line with a mode (its colour, filters and indent), or only a mode's colour.
     Chat {
         text: String,
@@ -1875,6 +1877,7 @@ fn apply(w: &mut World, gu: Option<&super::game_ui::GameUi>, op: Op) {
             }
             (None, None, text) => w.chat.push(text),
         },
+        Op::MapNote(x, y) => w.map_cmds.push(super::map::Cmd::Note(x, y)),
         Op::Run(line, mods, input) => run_line(w, &line, super::textcmd::Mode::Typed, From::Mod { mods, input }),
         Op::Act(a) => actions::apply(w, gu, a),
         Op::Key(k) => w.lua.synth.push(k),
@@ -2095,6 +2098,20 @@ impl Host {
     }
 
     /// The mods' visible HUD elements by layer, then load order: (mod, element).
+    /// A mod's HUD element is up.
+    pub(in crate::client) fn hud_has(&self, id: &str, element: &str) -> bool {
+        self.vms.iter().any(|v| {
+            v.suspended.is_none()
+                && v.manifest.id == id
+                && v.st.borrow().hud.iter().any(|e| e.visible && e.id == element)
+        })
+    }
+
+    /// A running mod has this command.
+    pub(in crate::client) fn has_command(&self, name: &str) -> bool {
+        self.vms.iter().any(|v| v.suspended.is_none() && v.st.borrow().commands.iter().any(|(n, _)| n == name))
+    }
+
     pub(in crate::client) fn hud_elements(&self) -> Vec<(String, hud::Elem)> {
         hud::elements(self)
     }

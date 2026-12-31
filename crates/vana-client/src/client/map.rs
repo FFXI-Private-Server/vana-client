@@ -256,11 +256,41 @@ struct List {
 }
 
 /// A note about to be added where we stand: its map pixel and name; a name not touched yet goes with the first letter.
-struct Note {
+pub(super) struct Note {
     slot: usize,
     px: (i16, i16),
     text: String,
     fresh: bool,
+}
+
+impl Note {
+    /// What is typed goes into the name; Enter saves (true), Escape doesn't.
+    fn typed(&mut self, events: &[egui::Event]) -> Option<bool> {
+        for ev in events {
+            match ev {
+                egui::Event::Text(t) | egui::Event::Paste(t) => {
+                    for c in t.chars().filter(|c| (' '..='~').contains(c)) {
+                        if std::mem::take(&mut self.fresh) {
+                            self.text.clear();
+                        }
+                        if self.text.chars().count() < 15 {
+                            self.text.push(c);
+                        }
+                    }
+                }
+                egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => {
+                    if std::mem::take(&mut self.fresh) {
+                        self.text.clear();
+                    }
+                    self.text.pop();
+                }
+                egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, .. } => return Some(true),
+                egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, .. } => return Some(false),
+                _ => {}
+            }
+        }
+        None
+    }
 }
 
 /// The placing cursor's sprite (keytops3, the window's sprite list entry 1 at +0x118).
@@ -704,29 +734,8 @@ impl MapWin {
     }
 
     fn note_events(&mut self, events: &[egui::Event]) {
-        for ev in events {
-            let Some(n) = self.note.as_mut() else { return };
-            match ev {
-                egui::Event::Text(t) | egui::Event::Paste(t) => {
-                    for c in t.chars().filter(|c| (' '..='~').contains(c)) {
-                        if std::mem::take(&mut n.fresh) {
-                            n.text.clear();
-                        }
-                        if n.text.chars().count() < 15 {
-                            n.text.push(c);
-                        }
-                    }
-                }
-                egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => {
-                    if std::mem::take(&mut n.fresh) {
-                        n.text.clear();
-                    }
-                    n.text.pop();
-                }
-                egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, .. } => self.note_done(true),
-                egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, .. } => self.note_done(false),
-                _ => {}
-            }
+        if let Some(save) = self.note.as_mut().and_then(|n| n.typed(events)) {
+            self.note_done(save);
         }
     }
 
@@ -2428,6 +2437,8 @@ pub(super) fn refresh(w: &mut World, gu: &GameUi) {
 
 /// Event map requests, applied where the map records are: FUN_100b2570 opens, FUN_100b0dd0 closes, FUN_101fb070 views.
 pub enum Cmd {
+    /// The note popup at a pixel of the Map Overlay's map (ours).
+    Note(i32, i32),
     /// /map (FUN_101f7810(0)): mode 0 as from the main menu.
     Menu,
     /// Change Map's reopen (FUN_101f79e0): mode 5 for (zone, key), key -1 the sub-key under the player.
@@ -2596,6 +2607,7 @@ fn edit_file(
 
 pub(super) fn apply(w: &mut World, regions: &[Region], c: Cmd, sw: f32, sh: f32) {
     match c {
+        Cmd::Note(x, y) => overlay_note(w, regions, Some((x, y))),
         Cmd::Party { id, zone, pos } => {
             // FUN_100f07b0 -> FUN_101f94d0, once a map has asked: a listed member in our zone on the asked sub-map.
             let Some(key) = w.scan.party_key else { return };
@@ -2899,8 +2911,103 @@ pub fn toggle(w: &mut World) {
 
 const NOTE: [u8; 4] = [255, 200, 120, 255];
 
+/// The Map Overlay's name and its map's, a mod's.
+const OVERLAY: (&str, &str) = ("map-overlay", "overlay");
+
+/// The Map Overlay is open.
+pub fn overlay_open(w: &World) -> bool {
+    w.lua.hud_has(OVERLAY.0, OVERLAY.1)
+}
+
+/// The Map button and the controller's Start (ours): the Map Overlay, or where that mod isn't (a phone) the map. They
+/// close the map while it is open.
+pub fn button(w: &mut World) {
+    if w.over_note.is_some() {
+        return;
+    }
+    if w.map.is_some() || !w.lua.has_command("mapoverlay") {
+        toggle(w);
+    } else if overlay_open(w)
+        || (!w.room_flag && !super::event::active(w) && w.cnq.is_none() && !super::text_field_open(w))
+    {
+        overlay_run(w, "//mapoverlay");
+    }
+}
+
+/// A command of the Map Overlay's, as the player's.
+pub fn overlay_run(w: &mut World, line: &str) {
+    super::lua::run_line(w, line, super::textcmd::Mode::Typed, super::lua::From::Player);
+}
+
+/// The markers of the map we stand on, for the Map Overlay: read again once the map window or a note changed them.
+pub fn read_marks(w: &mut World) {
+    let at = (w.pos_zone, sub_key(w, -1, true));
+    if w.map.is_some() || !overlay_open(w) {
+        w.over_marks = None;
+    } else if w.over_marks.as_ref().is_none_or(|m| m.0 != at) {
+        let file = marks_dir(w).map(|d| super::mapmark::MarkFile::load(&d, at.0, at.1, w.my_id)).unwrap_or_default();
+        w.over_marks = Some((at, file));
+    }
+}
+
+/// The popup for a marker on the Map Overlay: at a map pixel, or where we stand.
+fn overlay_note(w: &mut World, regions: &[Region], px: Option<(i32, i32)>) {
+    let key = sub_key(w, -1, true);
+    let free = marks_dir(w)
+        .map(|d| super::mapmark::MarkFile::load(&d, w.pos_zone, key, w.my_id))
+        .and_then(|f| f.sets[0].iter().position(|m| !m.valid));
+    let why = match (record(w, regions), free) {
+        (Some((r, Show::Map)), Some(slot)) => {
+            let (px, py) = px.unwrap_or_else(|| r.px(w.pos.x, w.pos.z));
+            let text = format!("Note {}", r.grid(px, py).replace(['(', ')'], ""));
+            w.over_note = Some(((w.pos_zone, key), Note { slot, px: (px as i16, py as i16), text, fresh: true }));
+            w.sounds.push(crate::audio::Ui::Select as u32);
+            return;
+        }
+        (Some((_, Show::Map)), None) => "This map has ten markers already. Remove one first: Full map, Markers.",
+        _ => "You don't have this area's map yet.",
+    };
+    w.sounds.push(crate::audio::Ui::Error as u32);
+    w.chat.push_colour(why.into(), NOTE);
+}
+
+/// The note popup's name, over the map or the Map Overlay.
+pub fn note_text(w: &World) -> Option<&str> {
+    match &w.over_note {
+        Some((_, n)) => Some(&n.text),
+        None => w.map.as_ref()?.note_text(),
+    }
+}
+
+/// The note popup ends: its marker saved, or nothing.
+pub fn note_done(w: &mut World, save: bool) {
+    let Some(((zone, key), n)) = w.over_note.take() else {
+        if let Some(m) = w.map.as_mut() {
+            m.note_done(save);
+        }
+        return;
+    };
+    if save && let Some(d) = marks_dir(w) {
+        let mut file = super::mapmark::MarkFile::load(&d, zone, key, w.my_id);
+        file.sets[0][n.slot] = super::mapmark::Slot { px: n.px, name: n.text.trim().into(), valid: true };
+        file.save(&d, zone, key, w.my_id);
+        w.over_marks = None;
+    }
+    w.sounds.push(if save { crate::audio::Ui::Select } else { crate::audio::Ui::Cancel } as u32);
+}
+
+/// The keys of the Map Overlay's note popup.
+pub fn overlay_typed(w: &mut World, events: &[egui::Event]) {
+    if let Some(save) = w.over_note.as_mut().and_then(|(_, n)| n.typed(events)) {
+        note_done(w, save);
+    }
+}
+
 /// The map's Add note here: the popup for a marker where we stand, named after the grid square until something is typed.
 pub fn add_note(w: &mut World, regions: &[Region]) {
+    if w.map.is_none() {
+        return overlay_note(w, regions, None);
+    }
     let grid = grid_text(w, regions).replace(['(', ')', '?'], "");
     let (pos, key) = (w.pos, sub_key(w, -1, true));
     let here = w.pos_zone as i16;

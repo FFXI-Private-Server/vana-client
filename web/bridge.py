@@ -9,6 +9,8 @@ what it passes: the log-in stays encrypted between the player and the server.
      "origins": ["https://ffxi.online"],     the pages allowed to connect
      "tcp": {"54231": "10.0.8.20"},          each port's machine ("54230-54231" for a run of them)
      "udp": {"54300-54600": "10.0.8.21"},
+     "say_who": ["54230-54231"],             TCP ports that are told the player's address first (PROXY protocol 1);
+                                             only for servers that expect it (login.TRUSTED_PROXY)
      "per_player": 24, "total": 2000}        open sockets at most
 """
 import asyncio, base64, hashlib, json, sys, time
@@ -31,6 +33,7 @@ class Bridge:
     def __init__(self, conf):
         self.conf = conf
         self.to = {"tcp": ports(conf["tcp"]), "udp": ports(conf["udp"])}
+        self.say_who = ports(dict.fromkeys(conf.get("say_who", [])))
         self.open = {}
 
     async def client(self, r, w):
@@ -54,7 +57,8 @@ class Bridge:
             w.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                      f"Sec-WebSocket-Accept: {key}\r\n\r\n").encode())
             kind, port = path[2], int(path[3])
-            await (self.tcp if kind == "tcp" else self.udp)(r, w, self.to[kind][port], port)
+            host = self.to[kind][port]
+            await (self.tcp(r, w, host, port, who) if kind == "tcp" else self.udp(r, w, host, port))
         except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ValueError, IndexError):
             pass
         finally:
@@ -72,12 +76,14 @@ class Bridge:
         if len(path) != 4 or path[2] not in self.to or not path[3].isdigit() or int(path[3]) not in self.to[path[2]]:
             return "404 Not Found"
 
-    async def tcp(self, r, w, host, port):
+    async def tcp(self, r, w, host, port, who):
         try:
             sr, sw = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
         except (OSError, asyncio.TimeoutError):
             w.write(frame(8, b""))
             return
+        if port in self.say_who:
+            sw.write(f"PROXY {'TCP6' if ':' in who else 'TCP4'} {who} {host} 0 {port}\r\n".encode())
         w.write(frame(1, b""))
 
         async def back():

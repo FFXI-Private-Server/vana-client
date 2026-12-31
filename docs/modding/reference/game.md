@@ -1,6 +1,6 @@
 # `game`
 
-The `game` namespace reads the game's state: your character, the zone, the entities around you, your party, bags and equipment, status effects, recasts, jobs and skills, the clock, maps and the zone's collision. Every function here only reads: none of them changes the game, needs a permission or waits for the next frame, and each call builds a fresh table with this frame's values. The calls work in event handlers, commands, timers, window and HUD handlers, key and mouse filters and packet hooks; in the lobby (before login) and inside chat filters they raise "game state is not available here (in the lobby, or outside the mod phase)". `game.map` and `game.map_pos` need a little more: they also raise an error in key and mouse filters and in packet hooks.
+The `game` namespace reads the game's state: your character, the zone, the entities around you, your party, bags and equipment, status effects, recasts, jobs and skills, the clock, maps and the zone's collision. Every function here only reads (`game.map_note` also opens a popup): none of them changes the game, needs a permission or waits for the next frame, and each call builds a fresh table with this frame's values. The calls work in event handlers, commands, timers, window and HUD handlers, key and mouse filters and packet hooks; in the lobby (before login) and inside chat filters they raise "game state is not available here (in the lobby, or outside the mod phase)". `game.map` and `game.map_pos` need a little more: they also raise an error in key and mouse filters and in packet hooks.
 
 ```lua
 commands.register("whereami", function()
@@ -49,6 +49,8 @@ end)
 | [`game.macros()`](#gamemacros) | The macro palette: book, set and every macro of the set. |
 | [`game.map()`](#gamemap) | The map shown for where you stand. |
 | [`game.map_pos(x, z)`](#gamemap_pos) | A world position as a pixel on that map. |
+| [`game.map_marks()`](#gamemap_marks) | Your own markers on that map, while the Map Overlay is open. |
+| [`game.map_note(x, y)`](#gamemap_note) | Opens the popup that names a new marker. |
 | [`game.collision(x, z, radius?)`](#gamecollision) | The zone's collision triangles near a point. |
 | [`game.collision_mesh()`](#gamecollision_mesh) | Every collision triangle of the zone, packed into a string. |
 | [`game.raycast(from, to)`](#gameraycast) | Where a line segment first hits the zone's collision. |
@@ -1191,6 +1193,51 @@ local p = game.player()
 local px, py = game.map_pos(p.pos.x, p.pos.z)
 if px then
   print("You are at pixel", px, py, "of the map")
+end
+```
+
+## `game.map_marks`
+
+```lua
+game.map_marks() -> {name: string, x: integer, y: integer}[]
+```
+
+The player's own markers on the map where you stand, in map pixels as `game.map_pos` gives them. The list is empty while the Map Overlay is shut.
+
+**Returns** a list of tables with `name`, `x` and `y`.
+
+**Errors** "game state is not available here" in the lobby or a chat filter.
+
+**Example**
+
+```lua
+for _, m in ipairs(game.map_marks()) do
+  print(m.name, m.x, m.y)
+end
+```
+
+## `game.map_note`
+
+```lua
+game.map_note(x, y)
+```
+
+Opens the popup that names a new marker at a pixel of the map where you stand. Nothing is saved until the player confirms the name.
+
+**Parameters**
+
+| Parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | `number` | yes | The pixel's x, 0 to 511. |
+| `y` | `number` | yes | The pixel's y, 0 to 511. |
+
+**Example**
+
+```lua
+local p = game.player()
+local x, y = game.map_pos(p.pos.x, p.pos.z)
+if x then
+  game.map_note(x, y)
 end
 ```
 

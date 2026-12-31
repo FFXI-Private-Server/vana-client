@@ -42,17 +42,25 @@ pub fn draw(p: &mut Panels, w: &mut World) {
 
 /// The Map button at the screen's top left, and over the open map what can be done with it (ours).
 fn map_buttons(p: &mut Panels, w: &mut World) {
-    let open = w.map.is_some();
-    if w.map.as_ref().is_some_and(|m| !m.buttons()) || (!open && (super::super::event::active(w) || w.cnq.is_some())) {
+    let over = w.map.is_none() && map::overlay_open(w);
+    let open = w.map.is_some() || over;
+    if w.over_note.is_some()
+        || w.map.as_ref().is_some_and(|m| !m.buttons())
+        || (!open && (super::super::event::active(w) || w.cnq.is_some()))
+    {
         return;
     }
     let (m, free) = (p.m, w.confirm.is_none());
-    let labels: &[&str] = if open { &["Add note here", "Place marker", "Close"] } else { &["Map"] };
+    let labels: &[&str] = match (open, over) {
+        (_, true) => &["Add note here", "Place marker", "Full map", "Close"],
+        (true, _) => &["Add note here", "Place marker", "Close"],
+        _ => &["Map"],
+    };
     let each = if open { 150.0 } else { 72.0 };
     let mut got = None;
     let width = labels.len() as f32 * (each + 8.0) + 16.0;
     // Under the top bar's place, whether it is up or not, so the button never moves; under the map's grid square too.
-    let (id, top) = if open { ("mapactions", 116.0) } else { ("mapbuttons", 68.0) };
+    let (id, top) = if w.map.is_some() { ("mapactions", 116.0) } else { ("mapbuttons", 68.0) };
     let screen = p.ctx.content_rect();
     let place =
         super::Place { x: 16.0 / screen.width().max(1.0), y: top / screen.height().max(1.0), ..Default::default() };
@@ -72,15 +80,20 @@ fn map_buttons(p: &mut Panels, w: &mut World) {
                 map::add_note(w, gu.map_regions());
             }
         }
+        Some(1) if over => map::overlay_run(w, "//mapoverlay place"),
         Some(1) => map::place_marker(w),
-        Some(_) => map::toggle(w),
+        Some(2) if over => {
+            map::button(w);
+            map::toggle(w);
+        }
+        Some(_) => map::button(w),
         None => {}
     }
 }
 
 /// The popup that names a note for where we stand (ours): typed on a keyboard, or on the game's own with a controller.
 fn map_note(p: &mut Panels, w: &mut World) {
-    let Some(text) = w.map.as_ref().and_then(|m| m.note_text()).map(str::to_string) else { return };
+    let Some(text) = map::note_text(w).map(str::to_string) else { return };
     let m = p.m;
     let screen = p.ctx.content_rect();
     let width = 470.0;
@@ -117,10 +130,10 @@ fn map_note(p: &mut Panels, w: &mut World) {
             );
         },
     );
-    match (got, w.map.as_mut()) {
-        (Some(1), _) => super::super::swkbd::open(w),
-        (Some(k), Some(map)) => map.note_done(k == 0),
-        _ => {}
+    match got {
+        Some(1) => super::super::swkbd::open(w),
+        Some(k) => map::note_done(w, k == 0),
+        None => {}
     }
 }
 

@@ -10,6 +10,8 @@ local open = false
 -- map and screen it was set for.
 local view, seen
 local drag
+-- Place marker: the next click on the map is the marker's place.
+local placing = false
 
 local function box()
   local s = hud.screen()
@@ -26,7 +28,7 @@ local function clamp(m)
 end
 
 local function close()
-  open, view, drag = false, nil, nil
+  open, view, drag, placing = false, nil, nil, false
   hud.remove("overlay")
   hud.remove("overlay_edge")
 end
@@ -64,7 +66,11 @@ local function show()
   hud.map("overlay", { x = x, y = y, w = side, h = side, centre = centre, span = view.span, me = true })
   hud.on("overlay", function(_, e)
     if e.button ~= "left" or not view then return end
-    if e.kind == "drag_start" then
+    if e.kind == "click" and placing then
+      local k = view.span / side
+      placing = false
+      game.map_note(view.cx + (e.x - x - side / 2) * k, view.cy + (e.y - y - side / 2) * k)
+    elseif e.kind == "drag_start" then
       drag = { cx = view.cx, cy = view.cy }
     elseif drag and (e.kind == "drag" or e.kind == "drag_end") then
       local k = view.span / side
@@ -87,6 +93,17 @@ local function toggle()
     show()
   end
 end
+
+-- The Map button, the controller's Start and the buttons over the map.
+commands.register("mapoverlay", function(what)
+  if what == "place" then
+    if not open then return end
+    placing = true
+    chat.add("Click the map where the marker goes.")
+  elseif settings.get("on") then
+    toggle()
+  end
+end)
 
 -- The keys while the overlay is switched on in Extras; the opacity whether or not.
 local function apply()

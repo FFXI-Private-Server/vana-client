@@ -369,6 +369,7 @@ fn typing_elsewhere(w: &World) -> bool {
     w.typing
         || w.ctx_menu_open
         || event::input(w).is_some()
+        || w.over_note.is_some()
         || w.map.as_ref().is_some_and(|m| m.typing())
         || post::typing(w)
         || searchmenu::typing(w)
@@ -2807,7 +2808,8 @@ fn world_hud(
     let mut answer: Option<bool> = None;
     let mut act: Option<u8> = None;
     // The event input window and the map's marker name entry take every key first.
-    let map_typing = world.map.as_ref().is_some_and(|m| m.typing());
+    map::read_marks(world);
+    let map_typing = world.over_note.is_some() || world.map.as_ref().is_some_and(|m| m.typing());
     let post_typing = post::typing(world);
     let search_typing = searchmenu::typing(world);
     let ls_typing = linkshell::typing(world);
@@ -2909,6 +2911,9 @@ fn world_hud(
         keys.clear();
     } else if lua_typing {
         lua::window_text(world, &input.events);
+        keys.clear();
+    } else if world.over_note.is_some() {
+        map::overlay_typed(world, &input.events);
         keys.clear();
     } else if map_typing && let Some(m) = world.map.as_mut() {
         m.text_events(&input.events);
@@ -7843,6 +7848,9 @@ struct World {
     pad_before: u64,
     /// The software keyboard is up, or a button that was down with it still is.
     pad_wait: bool,
+    /// The note popup over the Map Overlay with its map (zone, sub-key), and that map's markers for the mods.
+    over_note: Option<((u16, u8), map::Note)>,
+    over_marks: Option<((u16, u8), mapmark::MarkFile)>,
     swkbd_out: Vec<egui::Event>,
     /// Keys a mouse button stands for (`middle_release`), for the next frame's input.
     mouse_keys: Vec<egui::Event>,
@@ -11106,6 +11114,8 @@ impl App {
                             swkbd: None,
                             pad_before: 0,
                             pad_wait: false,
+                            over_note: None,
+                            over_marks: None,
                             swkbd_out: Vec::new(),
                             mouse_keys: Vec::new(),
                             middle_click: false,
@@ -18946,12 +18956,12 @@ impl App {
             let held = word & (gamepad::bit(gamepad::slot::CONFIRM) | gamepad::bit(gamepad::slot::CANCEL)) != 0;
             w.pad_wait = w.swkbd.is_some() || (w.pad_wait && held);
             if pressed & START != 0 {
-                map::toggle(w);
+                map::button(w);
             }
             word &= !START;
-            if w.map.is_some() {
+            if w.map.is_some() || w.over_note.is_some() || map::overlay_open(w) {
                 if pressed & SELECT != 0 {
-                    if w.map.as_ref().is_some_and(|m| m.note_text().is_some()) {
+                    if map::note_text(w).is_some() {
                         swkbd::open(w);
                     } else if let Some(gu) = self.game_ui.as_ref() {
                         map::add_note(w, gu.map_regions());

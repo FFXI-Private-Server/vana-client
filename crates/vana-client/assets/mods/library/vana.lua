@@ -998,6 +998,15 @@ function game.party() end
 ---@return {id: integer, name: string, x: number, y: number, z: number}[]
 function game.party_places() end
 
+--- The player's own markers on the map where we stand, in map pixels (as game.map's origin); empty while the Map Overlay is shut.
+---@return {name: string, x: integer, y: integer}[]
+function game.map_marks() end
+
+--- Opens the popup that names a new marker at a pixel of the map where we stand (as game.map's origin).
+---@param x number 
+---@param y number 
+function game.map_note(x, y) end
+
 --- A bag's items in the list's order (0 inventory, 1 safe, 2 storage, 3 temporary, 4 locker, 5 satchel, 6 sack, 7 case, 8.. wardrobes).
 ---@param bag integer 
 ---@return vana.Item[]
