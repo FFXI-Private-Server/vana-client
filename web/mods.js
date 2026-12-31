@@ -67,7 +67,7 @@ const FIXED = ['dialogue-bubbles', 'map-overlay', 'map-notes', 'zone-banner'];
 const ALWAYS = phone ? ['timestamps', 'zone-banner'] : FIXED;
 const CHOICE = ['chat-alerts', 'target-info'];
 /** On the first time a character plays; the player can switch them off. */
-const FIRST = phone ? [] : ['dps'];
+const FIRST = phone ? [] : ['dps', 'battle-text'];
 const MODS = phone ? [['Mods', EVERY.flatMap(([, l]) => l).filter(([id]) => CHOICE.includes(id))]] : EVERY;
 const KEY = 'ffxi-mods', MET = 'ffxi-mods-met';
 const all = new Map(MODS.flatMap(([, l]) => l.map((m) => [m[0], m])));
@@ -144,9 +144,11 @@ export function follow() {
   if (line.textContent !== who) line.textContent = who;
   try {
     const met = JSON.parse(localStorage[MET] ?? '[]');
-    if (FIRST.length && !met.includes(name)) {
-      localStorage[MET] = JSON.stringify([...met, name]);
-      for (const id of FIRST) if (!now.includes(id) && !state.todo.has(id)) turn(id, true);
+    for (const id of FIRST) {
+      if (met.includes(`${name} ${id}`)) continue;
+      met.push(`${name} ${id}`);
+      localStorage[MET] = JSON.stringify(met);
+      if (!now.includes(id) && !state.todo.has(id)) turn(id, true);
     }
   } catch { /* nothing is kept in this browser: then not by itself */ }
   const before = state.todo.size;
