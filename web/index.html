@@ -78,7 +78,7 @@ footer a { color: #a9b3d6; }
 .phone { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .phone .playing { position: fixed; inset: 0; height: auto; overscroll-behavior: none; }
 .phone:not(.site) .playing .top { display: none; }
-.phone .playing #game { touch-action: none; }
+.playing #game { touch-action: none; }
 #pad { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 700 13px/1 "Alegreya Sans", system-ui, sans-serif; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); --s: clamp(38px, 12.5vmin, 58px); }
 #pad[hidden], #pad [hidden] { display: none; }
 #pad button, #stick { pointer-events: auto; touch-action: none; margin: 0; padding: 0; color: #fff; background: #0b133073; border: 1.5px solid #ffffff80; -webkit-tap-highlight-color: transparent; font: inherit; text-shadow: 0 1px 2px #000; }
@@ -99,7 +99,7 @@ footer a { color: #a9b3d6; }
 #pad .row button, #pad .bar button { height: calc(var(--s) * .78); border-radius: 8px; }
 #pad .bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
 #pad .bar button { min-width: 46px; padding: 0 9px; height: 32px; }
-#pad.off .left, #pad.off .right, #pad.bare .left, #pad.bare .right, #pad.typing .left, #pad.typing .right { display: none; }
+#pad.off .left, #pad.off .right, #pad.typing .left, #pad.typing .right { display: none; }
 #type { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 #turn { display: none; }
 #report { position: absolute; z-index: 5; inset: 44px 12px auto; max-height: calc(100% - 56px); overflow: auto; padding: 10px 12px; background: #0b1330f2; border: 1px solid #f3cf7a; border-radius: 6px; font-size: 14px; }
@@ -166,7 +166,8 @@ footer a { color: #a9b3d6; }
 <div id="ask">
 <p>Log in with your game account, or <a href="/signup">create one</a> first.</p>
 <p>The web client is still new, and the <a href="/download#download">installed game</a> runs faster.</p>
-<p><button id="go" autofocus onclick="this.dataset.early = 1; this.textContent = 'Loading…'">Play now</button></p>
+<p><button id="go" autofocus onclick="this.dataset.early = 1; this.textContent = 'Loading…'">Play now</button> <button type="button" id="gopad" hidden>Play with on-screen controller</button></p>
+<p id="which" hidden>Pick “Play now” if you have real buttons: a controller, a keyboard or a handheld like the ROG Ally or Steam Deck.</p>
 </div>
 <span id="say" role="status"></span>
 <p><button type="button" id="again" hidden>Reload</button></p>

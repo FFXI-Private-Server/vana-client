@@ -1,7 +1,7 @@
 // Starts the browser client: checks the browser, starts the workers its threads run on, loads the file list and the
 // kept settings, then hands the canvas over.
 import init, * as vana from './pkg/vana_client.js';
-import { begin, fill, firstLook, phone } from './touch.js';
+import { begin, choose, fill, firstLook, phone, touch } from './touch.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
@@ -275,10 +275,14 @@ async function start() {
 // The page is opened to play, so the downloads begin at once, but not for someone who saves data. The click starts the
 // game, which also lets the page play sound.
 if (globalThis.crossOriginIsolated && navigator.gpu && !navigator.connection?.saveData) download().catch(() => {});
-const go = document.getElementById('go');
-go.onclick = () => {
+const go = document.getElementById('go'), goPad = document.getElementById('gopad');
+goPad.hidden = document.getElementById('which').hidden = !touch;
+// A phone has no buttons of its own: the on-screen controller comes first there.
+if (phone) { goPad.parentNode.prepend(goPad); goPad.focus({ preventScroll: true }); }
+const play = (withPad) => {
   document.getElementById('ask').hidden = true;
   go.textContent = 'Play now';
+  choose(withPad);
   document.body.className = 'playing';
   scrollTo(0, 0);
   fill();
@@ -286,5 +290,7 @@ go.onclick = () => {
   say('Loading the game…');
   start().catch((e) => { console.error(e); say(e.message || String(e)); document.body.className = ''; playing = false; document.getElementById('ask').hidden = false; });
 };
-// Pressed before this script was here.
-if (go.dataset.early) go.click();
+go.onclick = () => play(false);
+goPad.onclick = () => play(true);
+// Pressed before this script was here, when there was only one button.
+if (go.dataset.early) play(phone);
