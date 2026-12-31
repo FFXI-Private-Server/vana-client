@@ -1428,6 +1428,13 @@ const POSE_HEAD: usize = 6;
 pub const POSE_PER_BONE: usize = 3;
 const POSE_BINDING: u64 = ((POSE_HEAD + POSE_PER_BONE * (MAX_BONES + 1) + 2 * MAX_CLOTH) * 16) as u64;
 
+/// Where a new renderer's pose frames start: no two renderers count the same ones. The player's own actor outlives a zone
+/// change, and its offset in the old zone's pose buffer must never pass for one of the new zone's frame.
+fn first_pose_frame() -> u64 {
+    static RENDERERS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    RENDERERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed) << 40
+}
+
 /// Strip to list, dropping the degenerate triangles that join strips.
 fn strip_to_list(strip: &[u16]) -> Vec<u16> {
     let mut out = Vec::with_capacity(strip.len() * 3);
@@ -3131,7 +3138,7 @@ impl ZoneRenderer {
             pose_layout: p.pose_layout,
             poses: Vec::new(),
             pose_gpu: None,
-            pose_frame: 0,
+            pose_frame: first_pose_frame(),
             anim: anim::GpuAnim::new(gpu),
             cloth: cloth::ClothGpu::new(gpu),
             models: HashMap::new(),
