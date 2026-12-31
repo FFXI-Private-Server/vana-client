@@ -30,6 +30,7 @@ pub(in crate::client) use state::Placed;
 
 use super::World;
 use crate::dat::battle::Who;
+use crate::paths::OnDisk;
 use std::path::{Path, PathBuf};
 use vm::Vm;
 
@@ -451,7 +452,7 @@ fn newest(dir: &std::path::Path) -> std::time::SystemTime {
     for e in rd.flatten() {
         let path = e.path();
         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-        if path.is_dir() {
+        if path.dir_there() {
             if !name.starts_with("rom") && !name.starts_with('.') {
                 t = t.max(newest(&path));
             }
@@ -617,7 +618,7 @@ fn data_dir() -> PathBuf {
 /// The folder in `mods` of the mod `id` names: the folder of that name, else the one whose manifest has that id.
 fn folder_of(mods: &Path, id: &str) -> PathBuf {
     let named = mods.join(id);
-    if named.join("mod.toml").is_file() {
+    if named.join("mod.toml").file_there() {
         return named;
     }
     std::fs::read_dir(mods)
@@ -910,7 +911,7 @@ impl Host {
         self.dir.borrow_mut().at = Some((character.clone(), job.map(str::to_string)));
         for r in cfg.mods.iter().filter(|r| r.active(Some(&character), job) == Some(true)) {
             let dir = root.join(&r.name);
-            if !dir.join("mod.toml").is_file() || self.vms.iter().any(|v| v.dir == dir) {
+            if !dir.join("mod.toml").file_there() || self.vms.iter().any(|v| v.dir == dir) {
                 continue;
             }
             if let Err(e) = self.load(Some(w), dir) {
@@ -1155,7 +1156,7 @@ impl Host {
                         .iter()
                         .find(|v| v.manifest.id.eq_ignore_ascii_case(id))
                         .map_or(id.to_string(), |v| v.manifest.id.clone());
-                    if !mods_dir().join(&id).join("mod.toml").is_file() {
+                    if !mods_dir().join(&id).join("mod.toml").file_there() {
                         out.push((format!("{id}: no mods/{id}/mod.toml to watch."), ERROR));
                     } else {
                         let mut list = watched();
@@ -2371,7 +2372,7 @@ pub fn stubs() -> String {
 /// (hidden, so the Mods page does not list them). Written only when they differ.
 fn install_stubs(root: PathBuf) {
     std::thread::spawn(move || {
-        if !root.is_dir() {
+        if !root.dir_there() {
             return;
         }
         let luarc = "{\n  \"runtime.version\": \"Lua 5.4\",\n  \"workspace.library\": [\".library\"],\n  \"workspace.checkThirdParty\": false\n}\n";
@@ -5389,6 +5390,20 @@ fn grants() -> serde_json::Map<String, serde_json::Value> {
 
 /// A setting row's key prefix for a permission (the mod's Extras page).
 pub(in crate::client) const PERM: &str = "@permission:";
+
+/// The changes that switch mod `id` from the browser page's Options menu: on, with what it asks for allowed and
+/// `settings` (its own switches) on, or off.
+#[cfg(target_arch = "wasm32")]
+pub(in crate::client) fn switched(id: &str, on: bool, settings: &[String]) -> Vec<(String, String, serde_json::Value)> {
+    let mut out = Vec::new();
+    if on {
+        let asks = manifest::read(&mods_dir().join(id)).map(|m| m.permissions).unwrap_or_default();
+        out.extend(asks.iter().map(|p| (id.to_string(), format!("{PERM}{p}"), true.into())));
+        out.extend(settings.iter().map(|k| (id.to_string(), k.clone(), true.into())));
+    }
+    out.push((id.to_string(), ENABLED.to_string(), on.into()));
+    out
+}
 
 /// A permission's row label and help line.
 fn permission_text(p: &str) -> (&'static str, &'static str) {

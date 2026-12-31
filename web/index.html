@@ -46,6 +46,18 @@ body { display: flex; flex-direction: column; }
 @media (max-width: 720px) { .top { position: relative; } .drop { position: static; } .drop div { left: 16px; right: 16px; grid-template-columns: 1fr 1fr; } }
 .drop div a { padding: 5px 10px; border-radius: 4px; white-space: nowrap; }
 .drop div a:hover { background: #ffffff1c; text-decoration: none; }
+#options[hidden] { display: none; }
+#options > div { left: auto; right: -14px; width: min(46rem, 92vw); max-height: min(70vh, 40rem); overflow: auto; gap: 10px; user-select: none; }
+#options p { margin: 2px 8px; font-size: 15px; color: #c9d2f0; }
+#options fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); align-items: start; border: 0; margin: 0; padding: 0 0 6px; }
+#options legend { padding: 0 8px; color: #f2cf7a; font: 18px/1.4 Marcellus, Palatino, serif; }
+#options label { display: flex; gap: 9px; padding: 5px 8px; border-radius: 4px; cursor: pointer; line-height: 1.25; }
+#options label:hover { background: #ffffff1c; }
+#options input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #f3cf7a; }
+#options b { display: block; font-weight: 700; }
+#options small { font-size: 14px; color: #c9d2f0; }
+#options button { justify-self: start; margin: 0 8px 4px; font: inherit; padding: 4px 14px; cursor: pointer; }
+@media (max-width: 720px) { #options > div { width: auto; left: 16px; right: 16px; grid-template-columns: 1fr; } }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 23px/1.2 Marcellus, Palatino, serif; color: #eef1fb; text-decoration: none; white-space: nowrap; }
 .brand b { font-weight: 400; color: #f2cf7a; }
 .brand svg { width: 32px; height: 32px; }
@@ -114,20 +126,21 @@ footer a { color: #a9b3d6; }
 <header class="top">
 <a target="_blank" rel="noopener" href="/" class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>FFXI <b>Online</b></span></a>
 <nav aria-label="Main"><a target="_blank" rel="noopener" href="/">Home</a><a target="_blank" rel="noopener" href="/news">News</a><a target="_blank" rel="noopener" href="/online">Who’s online</a><details class="drop"><summary>Look up</summary><div><a target="_blank" rel="noopener" href="/items">Items</a><a target="_blank" rel="noopener" href="/wiki/missions">Missions</a><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/monsters">Monsters</a><a target="_blank" rel="noopener" href="/npcs">NPCs</a><a target="_blank" rel="noopener" href="/zones">Zones</a><a target="_blank" rel="noopener" href="/spells">Magic</a><a target="_blank" rel="noopener" href="/summons">Summons</a><a target="_blank" rel="noopener" href="/recipes">Recipes</a></div></details><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/wiki">Wiki</a><a target="_blank" rel="noopener" href="/account">My account</a></nav>
+<details class="drop" id="options" hidden><summary>Options</summary><div></div></details>
 <button type="button" id="full" hidden>Go full screen</button>
 </header>
 <script>
 {
-  // The header's menu closes when something else is clicked or picked, or with Escape, and gives the keys back to the game.
-  const drop = document.querySelector('.drop');
-  const close = () => {
-    drop.open = false;
-    if (document.getElementById('wait')?.hidden) document.getElementById('game').focus();
-  };
-  addEventListener('pointerdown', (e) => { if (drop.open && !drop.contains(e.target)) close(); }, true);
-  addEventListener('keydown', (e) => { if (drop.open && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, true);
-  drop.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
-  drop.addEventListener('toggle', () => { if (!drop.open && drop.contains(document.activeElement)) close(); });
+  // The header's menus close when something else is clicked or picked, or with Escape, and give the keys back to the game.
+  const play = () => { if (document.getElementById('wait')?.hidden) document.getElementById('game').focus(); };
+  const drops = [...document.querySelectorAll('.drop')];
+  for (const drop of drops) {
+    const close = () => { drop.open = false; play(); };
+    addEventListener('pointerdown', (e) => { if (drop.open && !drop.contains(e.target)) close(); }, true);
+    addEventListener('keydown', (e) => { if (drop.open && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, true);
+    drop.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
+    drop.addEventListener('toggle', () => { if (!drop.open && drop.contains(document.activeElement)) close(); });
+  }
 
   // Only the game fills the screen, without this header. The game needs Escape itself, so where the browser allows it
   // (Chrome, Edge) a short press goes to the game and holding it leaves full screen. The browser says so on screen.
@@ -138,7 +151,7 @@ footer a { color: #a9b3d6; }
       await document.querySelector('main').requestFullscreen({ navigationUI: 'hide' });
       await navigator.keyboard?.lock?.(['Escape']);
     } catch (e) { console.warn('full screen:', e.message); }
-    close();
+    play();
   });
 }
 </script>

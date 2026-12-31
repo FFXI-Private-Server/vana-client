@@ -4,6 +4,7 @@
 //! folder with a mod.toml) is taken whole, hidden files left out.
 
 use crate::config::ModRef;
+use crate::paths::OnDisk;
 use anyhow::{Context, Result, anyhow, bail};
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -43,7 +44,7 @@ fn folders_in(root: &Path) -> Vec<String> {
     let Ok(rd) = std::fs::read_dir(root) else { return Vec::new() };
     let mut v: Vec<String> = rd
         .flatten()
-        .filter(|e| e.path().is_dir())
+        .filter(|e| e.path().dir_there())
         .map(|e| e.file_name().to_string_lossy().into_owned())
         .filter(|n| !n.starts_with('.') && !n.ends_with(".partial"))
         .collect();
@@ -149,7 +150,7 @@ pub fn lua_info() -> std::collections::HashMap<String, LuaInfo> {
 /// The mod folders that hold a Lua mod (a mod.toml).
 pub fn lua_folders() -> std::collections::HashSet<String> {
     let root = crate::config::mods_dir();
-    folders_in(&root).into_iter().filter(|f| root.join(f).join("mod.toml").is_file()).collect()
+    folders_in(&root).into_iter().filter(|f| root.join(f).join("mod.toml").file_there()).collect()
 }
 
 /// The list the page shows: the config's order first (folders gone dropped), then folders it does not name, off.
@@ -417,7 +418,7 @@ pub fn pack_dirs() -> Vec<PathBuf> {
     if let Some(d) = dirs::download_dir()
         && let Ok(rd) = std::fs::read_dir(&d)
     {
-        let mut subs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let mut subs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.dir_there()).collect();
         subs.sort();
         dirs.push(d);
         dirs.extend(subs);
@@ -454,7 +455,7 @@ pub fn scan(dirs: &[PathBuf], root: &Path) -> Vec<Pack> {
     for d in dirs {
         let Ok(rd) = std::fs::read_dir(d) else { continue };
         let mut paths: Vec<PathBuf> =
-            rd.flatten().map(|e| e.path()).filter(|p| p.is_file() && kind(p).is_some()).collect();
+            rd.flatten().map(|e| e.path()).filter(|p| p.file_there() && kind(p).is_some()).collect();
         paths.sort();
         for p in paths {
             let (slug, name) = (slug(&p), p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
@@ -651,7 +652,7 @@ pub fn work_dir(root: &Path, slug: &str) -> Result<PathBuf> {
 
 /// A finished `work` folder put in `dest`'s place; an older `dest` (an update) is moved aside first and deleted after.
 pub fn place(work: &Path, dest: &Path) -> Result<()> {
-    if dest.exists() {
+    if dest.there() {
         let name = dest.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let old = dest.with_file_name(format!(".{name}.old"));
         let _ = std::fs::remove_dir_all(&old);
@@ -672,7 +673,7 @@ pub fn place(work: &Path, dest: &Path) -> Result<()> {
 /// copy. Returns the number of files.
 pub fn install(pack: &Pack, root: &Path, progress: &AtomicU32) -> Result<usize> {
     let dest = root.join(&pack.slug);
-    if dest.exists() && pack.lua.is_none() {
+    if dest.there() && pack.lua.is_none() {
         return Err(anyhow!("{} is already installed", pack.slug));
     }
     let work = work_dir(root, &pack.slug)?;

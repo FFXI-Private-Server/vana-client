@@ -2,6 +2,7 @@
 //! budget per call, and every handler run as a coroutine that may sleep.
 
 use super::manifest::Manifest;
+use crate::paths::OnDisk;
 
 use mlua::thread::ThreadStatus;
 use mlua::{
@@ -87,7 +88,7 @@ impl Source {
 
     pub fn exists(&self, rel: &str) -> bool {
         match self {
-            Source::Dir(d) => inside(d, rel).is_ok_and(|p| p.is_file()),
+            Source::Dir(d) => inside(d, rel).is_ok_and(|p| p.file_there()),
         }
     }
 }
@@ -267,10 +268,6 @@ pub(super) struct Stats {
 impl Vm {
     pub fn new(manifest: Manifest, dir: PathBuf, src: Source) -> mlua::Result<Self> {
         // The base library always loads; no io, os, package or debug.
-        // The browser build links no Lua yet.
-        if cfg!(target_arch = "wasm32") {
-            return Err(mlua::Error::runtime("mods don't run in a browser yet"));
-        }
         let lua = Lua::new_with(
             StdLib::TABLE | StdLib::STRING | StdLib::MATH | StdLib::UTF8 | StdLib::COROUTINE | StdLib::OS,
             LuaOptions::default(),

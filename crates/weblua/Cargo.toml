@@ -1,0 +1,12 @@
+[package]
+name = "weblua"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Lua 5.4 for the browser build of the FFXI Online client (wasm32-unknown-unknown): mlua's declarations, linked."
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"
+
+[build-dependencies]
+cc = "1"

@@ -10,6 +10,7 @@
 use super::catalogue::{self, Entry};
 use crate::config::ModRef;
 use crate::modpack::{self, Pack};
+use crate::paths::OnDisk;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -214,6 +215,7 @@ impl Mods {
     }
 
     /// Waits for the scan and the catalogue (offscreen shots).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn wait_scan(&mut self) {
         if let Some(p) = self.scan.take().and_then(|r| r.recv().ok()) {
             self.packs = p;
@@ -658,7 +660,7 @@ impl Mods {
         let pr = progress.clone();
         std::thread::spawn(move || {
             let root = crate::config::mods_dir();
-            let r = if path.is_dir() {
+            let r = if path.dir_there() {
                 modpack::install_dir(&path, &root)
             } else {
                 modpack::pack_of(&path).and_then(|p| modpack::install(&p, &root, &pr).map(|_| p.slug))
@@ -705,7 +707,7 @@ pub fn remove_folder(name: &str) -> bool {
         || name.contains(['/', '\\'])
         || name.starts_with('.')
         || dir.parent() != Some(root.as_path())
-        || !dir.is_dir()
+        || !dir.dir_there()
     {
         return false;
     }
@@ -765,8 +767,11 @@ impl Browse {
                     continue;
                 }
                 let p = e.path();
-                if p.is_dir() {
-                    dirs.push((name, if self.mods && p.join("mod.toml").is_file() { Pick::Mod } else { Pick::Folder }));
+                if p.dir_there() {
+                    dirs.push((
+                        name,
+                        if self.mods && p.join("mod.toml").file_there() { Pick::Mod } else { Pick::Folder },
+                    ));
                 } else if self.dll {
                     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase());
                     if matches!(ext.as_deref(), Some("dll" | "zip")) {

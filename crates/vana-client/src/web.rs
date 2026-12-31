@@ -85,6 +85,7 @@ pub fn web_phone(interface: u32, width: u32, height: u32) {
 pub async fn web_start(base: String, list: String, server: String) -> Result<(), JsValue> {
     std::net::set_server(server.parse().map_err(|_| JsValue::from("the server's address is not one"))?);
     std::fs::set_manifest(&base, &list);
+    weblua::link();
     crate::render::prepare_web().await.map_err(|e| JsValue::from(format!("{e:#}")))?;
     let mut cfg = config::Config::load();
     cfg.game_dir = std::fs::GAME.into();
@@ -98,4 +99,54 @@ pub async fn web_start(base: String, list: String, server: String) -> Result<(),
     let event_loop = winit::event_loop::EventLoop::new().map_err(|e| JsValue::from(e.to_string()))?;
     event_loop.spawn_app(client::web_app(cfg));
     Ok(())
+}
+
+/// The mods that come with the page (web/mods.py): a JSON object of "folder/file" to its text, put where installed mods
+/// are. They are not kept in the browser: each visit has the page's own.
+#[wasm_bindgen]
+pub fn web_mods(files: &str) {
+    match serde_json::from_str::<std::collections::BTreeMap<String, String>>(files) {
+        Ok(all) => {
+            for (path, text) in all {
+                std::fs::put(&config::mods_dir().join(path).to_string_lossy(), text.into_bytes());
+            }
+        }
+        Err(e) => log::warn!("the page's mods: {e}"),
+    }
+}
+
+/// The page's Options menu: mods to switch, waiting for the character to be in the world.
+static SWITCHES: std::sync::Mutex<Vec<Switch>> = std::sync::Mutex::new(Vec::new());
+/// The mods that are on, once in the world.
+static MODS_ON: std::sync::Mutex<Option<Vec<String>>> = std::sync::Mutex::new(None);
+
+/// A mod's switch on the page. `settings` are the ones (all off or on) that make it show something.
+pub struct Switch {
+    pub id: String,
+    pub on: bool,
+    pub settings: Vec<String>,
+}
+
+#[wasm_bindgen]
+pub fn web_mod(id: String, on: bool, settings: Vec<String>) {
+    SWITCHES.lock().unwrap().push(Switch { id, on, settings });
+}
+
+pub fn take_switches() -> Vec<Switch> {
+    std::mem::take(&mut SWITCHES.lock().unwrap())
+}
+
+/// The names of the mods that are on, for the page's menu to follow (the game's own Mods window switches them too).
+pub fn show_mods(mods: &[config::ModRef]) {
+    let on = || mods.iter().filter(|m| m.enabled).map(|m| &m.name);
+    let mut held = MODS_ON.lock().unwrap();
+    if !held.as_ref().is_some_and(|h| h.iter().eq(on())) {
+        *held = Some(on().cloned().collect());
+    }
+}
+
+/// None until the character is in the world.
+#[wasm_bindgen]
+pub fn web_mods_on() -> Option<Vec<String>> {
+    MODS_ON.lock().unwrap().clone()
 }

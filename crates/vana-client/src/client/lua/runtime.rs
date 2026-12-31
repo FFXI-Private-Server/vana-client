@@ -2,6 +2,7 @@
 //! and events between mods, Shift-JIS and auto-translate text, the clipboard.
 
 use super::api::{state, world};
+use crate::paths::OnDisk;
 use mlua::{Function, Lua, LuaSerdeExt, MultiValue, Table, Value, WeakLua};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -81,7 +82,7 @@ fn no_links(base: &Path, r: &Path, path: &str) -> mlua::Result<PathBuf> {
 fn in_mod(src: &super::vm::Source, r: &Path) -> bool {
     let name = r.to_string_lossy().replace('\\', "/");
     match src {
-        super::vm::Source::Dir(d) => super::vm::inside(d, &name).is_ok_and(|p| p.exists()),
+        super::vm::Source::Dir(d) => super::vm::inside(d, &name).is_ok_and(|p| p.there()),
     }
 }
 
@@ -126,7 +127,7 @@ pub(super) fn outside(lua: &Lua, path: &str) -> mlua::Result<PathBuf> {
 fn allowable(path: &str) -> mlua::Result<PathBuf> {
     let c = std::fs::canonicalize(path)
         .ok()
-        .filter(|c| c.is_dir())
+        .filter(|c| c.dir_there())
         .ok_or_else(|| mlua::Error::runtime(format!("{path:?}: not a folder")))?;
     if std::fs::canonicalize(super::data_dir()).is_ok_and(|d| c.starts_with(&d) || d.starts_with(&c)) {
         return Err(mlua::Error::runtime(format!("{path:?}: the mod data is read with fs.read")));
@@ -247,7 +248,7 @@ fn outside_fns(lua: &Lua, fs: &Table, mod_name: &str) -> mlua::Result<()> {
             }
         })?,
     )?;
-    fs.set("exists_outside", lua.create_function(|lua, path: String| Ok(outside(lua, &path)?.exists()))?)?;
+    fs.set("exists_outside", lua.create_function(|lua, path: String| Ok(outside(lua, &path)?.there()))?)?;
     fs.set(
         "list_outside",
         lua.create_function(|lua, path: String| {
@@ -257,7 +258,7 @@ fn outside_fns(lua: &Lua, fs: &Table, mod_name: &str) -> mlua::Result<()> {
                 .flatten()
                 .map(|e| {
                     let mut n = e.file_name().to_string_lossy().into_owned();
-                    if e.path().is_dir() {
+                    if e.path().dir_there() {
                         n.push('/');
                     }
                     n
@@ -324,7 +325,7 @@ pub(super) fn install(lua: &Lua, g: &Table, vm: &super::vm::Vm) -> mlua::Result<
             "exists",
             lua.create_function(move |lua, path: String| {
                 let p = place(lua, &data, &path)?;
-                Ok(p.exists() || in_mod(&src, &rel(&path)?))
+                Ok(p.there() || in_mod(&src, &rel(&path)?))
             })?,
         )?;
     }
@@ -344,7 +345,7 @@ pub(super) fn install(lua: &Lua, g: &Table, vm: &super::vm::Vm) -> mlua::Result<
                 for d in dirs {
                     for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
                         let mut n = e.file_name().to_string_lossy().into_owned();
-                        if e.path().is_dir() {
+                        if e.path().dir_there() {
                             n.push('/');
                         }
                         if !names.contains(&n) {
@@ -380,7 +381,7 @@ pub(super) fn install(lua: &Lua, g: &Table, vm: &super::vm::Vm) -> mlua::Result<
                     )));
                 }
                 let p = place(lua, &data, &path)?;
-                let r = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+                let r = if p.dir_there() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
                 match r {
                     Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io_err(&path, e)),
                     _ => Ok(()),

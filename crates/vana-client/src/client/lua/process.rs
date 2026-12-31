@@ -1,6 +1,7 @@
 //! The client's process for mods (`process` permission): CPU affinity and scheduling priority, for every thread.
 
 use super::api::need;
+use crate::paths::OnDisk;
 use mlua::{Lua, Table};
 
 /// Priority levels, lowest first, with the Unix nice value each is.
@@ -188,7 +189,7 @@ pub(super) fn install(lua: &Lua, client: &Table, mod_id: &str) -> mlua::Result<(
             let dir = crate::config::data_dir().join("ffxiuser").join("videos");
             let mut path = dir.join(format!("{name}.mp4"));
             for n in 2.. {
-                if !path.exists() {
+                if !path.there() {
                     break;
                 }
                 path = dir.join(format!("{name}-{n}.mp4"));

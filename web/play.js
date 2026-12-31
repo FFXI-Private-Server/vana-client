@@ -2,10 +2,16 @@
 // kept settings, then hands the canvas over.
 import init, * as vana from './pkg/vana_client.js';
 import { begin, choose, fill, firstLook, phone, touch } from './touch.js';
+import * as mods from './mods.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
 const SERVER = '64.111.48.22';
+// The test version at /beta/ uses the game's files of /play/ and keeps settings of its own, at first a copy of those.
+const beta = location.pathname.startsWith('/beta/');
+const FILES = beta ? '/play/files' : 'files';
+if (beta) { document.title = `Beta: ${document.title}`; document.querySelector('.brand').append(' beta'); }
+mods.menu();
 
 // The desktop's graphics API lets a shader sample textures behind any condition; WGSL asks for this to say so.
 if (globalThis.GPUDevice) {
@@ -60,8 +66,8 @@ globalThis.vanaSpawn = (job) => {
 };
 
 // Settings, kept in this browser.
-const store = () => new Promise((ok, no) => {
-  const r = indexedDB.open('ffxi-online', 1);
+const store = (name) => new Promise((ok, no) => {
+  const r = indexedDB.open(name, 1);
   r.onupgradeneeded = () => r.result.createObjectStore('files');
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
@@ -69,10 +75,15 @@ const store = () => new Promise((ok, no) => {
 
 async function restore() {
   try {
-    const db = await store();
-    const s = db.transaction('files').objectStore('files');
+    const db = await store(beta ? 'ffxi-online-beta' : 'ffxi-online');
     const all = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-    const [keys, values] = await Promise.all([all(s.getAllKeys()), all(s.getAll())]);
+    const read = async (from) => { const s = from.transaction('files').objectStore('files'); return Promise.all([all(s.getAllKeys()), all(s.getAll())]); };
+    let [keys, values] = await read(db);
+    if (beta && !keys.length) {
+      [keys, values] = await read(await store('ffxi-online'));
+      const s = db.transaction('files', 'readwrite').objectStore('files');
+      keys.forEach((k, i) => s.put(values[i], k));
+    }
     keys.forEach((k, i) => vana.web_put(k, values[i]));
     return db;
   } catch (e) {
@@ -116,11 +127,11 @@ let coming;
 function download() {
   if (coming) return coming;
   const list = tries('The list of the game’s files didn’t load.', async () => {
-    const a = await fetch('files/manifest.txt', { cache: 'no-cache' });
+    const a = await fetch(`${FILES}/manifest.txt`, { cache: 'no-cache' });
     if (!a.ok) throw new Error('The game’s files are being updated. Please try again in a few minutes.');
     const text = await a.text();
     // The files are kept by the browser under this version's address, so an update is never mixed with older ones.
-    return { text, base: new URL(`files/v${Math.floor(Date.parse(a.headers.get('last-modified')) / 1000) || 0}`, location.href).href };
+    return { text, base: new URL(`${FILES}/v${Math.floor(Date.parse(a.headers.get('last-modified')) / 1000) || 0}`, location.href).href };
   });
   const size = import('./pkg/size.js').then((m) => m.program, () => 43e6).then((n) => { got.all += n; });
   const program = (async () => {
@@ -257,7 +268,8 @@ async function start() {
   for (let i = 0; i < 4; i++) worker();
   new Worker(new URL('./net.js', import.meta.url), { type: 'module' }).postMessage({ compiled, memory });
   const db = await restore();
-  setInterval(() => keep(db), 2000);
+  await mods.give(vana).catch((e) => console.warn('no mods:', e));
+  setInterval(() => { keep(db); mods.follow(); }, 2000);
   addEventListener('pagehide', () => keep(db));
   const look = firstLook();
   if (look) vana.web_phone(look, screen.width, screen.height);

@@ -17914,6 +17914,26 @@ impl App {
                 if let Some(mm) = world.modmgr.as_mut() {
                     changes.append(&mut mm.s.mod_changes);
                 }
+                // The mods switched in the page's Options menu (web.rs).
+                #[cfg(target_arch = "wasm32")]
+                {
+                    for s in crate::web::take_switches() {
+                        let set = |list: &mut Vec<crate::config::ModRef>| {
+                            list.retain(|r| r.name != s.id);
+                            list.push(crate::config::ModRef::new(s.id.clone(), s.on));
+                        };
+                        set(&mut self.cfg.mods);
+                        if let Some(o) = world.settings.as_mut() {
+                            set(&mut o.s.mods);
+                        }
+                        if let Some(mm) = world.modmgr.as_mut() {
+                            set(&mut mm.s.s.mods);
+                        }
+                        changes.extend(lua::switched(&s.id, s.on, &s.settings));
+                        save = true;
+                    }
+                    crate::web::show_mods(&self.cfg.mods);
+                }
                 if !changes.is_empty() {
                     let toggled = changes.iter().any(|c| c.1 == lua::ENABLED);
                     // A setting that is a sound (manifest preview_sound): the sound its new value picks.

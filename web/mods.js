@@ -1,0 +1,141 @@
+// The mods of the page's Options menu (they come with the client: mods.py). Each: folder in assets/mods, name, what it
+// does, and the settings that make it show something when it is switched on (none: it only has to run).
+const on = ['on'];
+export const MODS = [
+  ['Popular', [
+    ['minimap', 'Minimap', 'A small map in a corner that follows you and shows what is near.', on],
+    ['map-overlay', 'Map Overlay', 'The zone map over the game: Alt + O.', on],
+    ['timers', 'Timers', 'Recasts, your effects and the ones you put on others.', on],
+    ['target-info', 'Target Info', 'Your target’s distance and HP percent.', ['distance', 'hpp']],
+    ['skillchain', 'Skillchain Helper', 'Which skillchains your party can make, and when to magic burst.', on],
+    ['dps', 'Damage Meter', 'Your party’s damage and each member’s share. /dps reset starts again.', ['window']],
+    ['xp-tracker', 'XP Tracker', 'Your experience and how much you get in an hour.', on],
+    ['regime', 'Training Regime', 'The Fields of Valor page you took and your kills.', on],
+    ['equipment-grid', 'Equipment Grid', 'What you wear, as icons, with your ammunition.', on],
+    ['find', 'Find', '/find and an item’s name: which bag has it, on all your characters.', []],
+    ['timestamps', 'Timestamps', 'The time on every chat line.', on],
+    ['chat-alerts', 'Chat Alerts', 'A sound for tells, invites and when someone says your name.', on],
+    ['hotbar', 'Hotbars', 'Bars of actions with icons and recasts. //hb sets them up.', on],
+  ]],
+  ['Map', [
+    ['map-notes', 'Map Notes', 'Your own notes on the Map Overlay: //mapnote add and the text.', on],
+    ['exit-markers', 'Exit Markers', 'Shows on the ground where a zone ends.', on],
+    ['zone-banner', 'Zone Banner', 'The zone’s name when you come in.', on],
+  ]],
+  ['Fighting', [
+    ['target-bar', 'Target Bar', 'A large HP bar for your target, with what it is casting.', on],
+    ['target-debuffs', 'Target Debuffs', 'The effects on your target.', on],
+    ['player-bars', 'Player Bars', 'Your HP, MP and TP as bars.', on],
+    ['swing-timer', 'Swing Timer', 'When your next attack comes.', on],
+    ['range-rings', 'Range Rings', 'Rings around you, such as how far your songs reach.', on],
+    ['target-marker', 'Target Marker', 'A ring on the ground under your target.', on],
+  ]],
+  ['Progress and items', [
+    ['skill-log', 'Skill-up Log', 'What you gained this session, your skills and their caps.', on],
+    ['loot-tracker', 'Loot Tracker', 'What each kind of monster dropped this session.', on],
+    ['gathering-log', 'Gathering Log', 'What you mined, logged, harvested and dug up, and how often it worked.', on],
+    ['inventory-hud', 'Inventory', 'Bag space, gil and items you choose: //bags add and the name.', on],
+    ['gear-stats', 'Gear Stats', '/gearstats: what your gear adds up to.', on],
+  ]],
+  ['Chat', [
+    ['chat-filter', 'Chat Filter', 'Hides repeated lines. Shouts, yells and words are in its settings.', on],
+    ['chat-windows', 'Chat Windows', 'A window for one channel: //chatwin tell, party, ls…', on],
+    ['battle-text', 'Battle Text', 'Shorter battle lines with coloured names.', ['ready', 'short', 'names']],
+  ]],
+  ['Jobs', [
+    ['pet-status', 'Pet Status', 'Your pet’s HP, MP, TP and what it is fighting.', on],
+    ['job-gauges', 'Job Gauges', 'What your job counts, such as stratagems, shadows and maneuvers.', on],
+    ['roll-helper', 'Roll Helper', 'Corsair: your roll’s number, whether it is lucky, and its power.', on],
+    ['blue-sets', 'Blue Magic Sets', 'Keep and change sets of blue magic: //blu.', on],
+    ['automaton-sets', 'Automaton Sets', 'Keep and change your automaton’s parts: //automaton.', on],
+  ]],
+  ['Controls', [
+    ['pad-bars', 'Pad Bars', 'Controller: hold LT or RT for eight actions each. Not together with Hotbars.', on],
+    ['quick-commands', 'Quick Commands', 'Type a spell as a command, like /cure3 me.', on],
+    ['cast-grid', 'Cast Grid', 'Buttons at the party list that cast on that member.', on],
+  ]],
+  ['Looks', [
+    ['clock', 'Clock', 'Your own time and the moon next to the game’s clock.', on],
+    ['dialogue-bubbles', 'Dialogue Bubbles', 'What people say, in speech bubbles.', on],
+    ['cutscene-speed', 'Cutscene Speed', 'Plays cutscenes faster.', on],
+    ['camera-range', 'Camera Range', 'How far away the camera stays. Set the distance in its settings.', on],
+    ['visual-tweaks', 'Visual Tweaks', 'Brightness, colours and drawn looks. Choose them in its settings.', on],
+  ]],
+];
+
+const KEY = 'ffxi-mods';
+const all = new Map(MODS.flatMap(([, l]) => l.map((m) => [m[0], m])));
+/** on: the mods that are on. todo: switched here, not yet told to the game. */
+const read = () => { try { const s = JSON.parse(localStorage[KEY]); return { on: new Set(s.on), todo: new Set(s.todo) }; } catch { return { on: new Set(), todo: new Set() }; } };
+const state = read();
+const write = () => { try { localStorage[KEY] = JSON.stringify({ on: [...state.on], todo: [...state.todo] }); } catch { /* not kept in this browser */ } };
+
+let vana;
+/** What the game was told and has not done yet: it switches mods once the character is in the world. */
+const sent = new Map();
+const boxes = new Map();
+const show = () => {
+  for (const [id, b] of boxes) b.checked = state.on.has(id);
+  const n = [...state.on].filter((id) => all.has(id)).length;
+  document.querySelector('#options summary').textContent = n ? `Options (${n})` : 'Options';
+};
+function tell() {
+  if (!vana) return;
+  for (const id of state.todo) if (sent.get(id) !== state.on.has(id)) { sent.set(id, state.on.has(id)); vana.web_mod(id, state.on.has(id), all.get(id)?.[3] ?? []); }
+}
+function turn(id, yes) {
+  if (yes) state.on.add(id); else state.on.delete(id);
+  state.todo.add(id);
+  write();
+  tell();
+  show();
+}
+
+/** The menu in the page's header. */
+export function menu() {
+  const to = document.querySelector('#options > div');
+  const make = (tag, text, parent) => { const e = document.createElement(tag); e.textContent = text; parent.append(e); return e; };
+  make('p', 'Add-ons for the game. They switch on and off while you play. More settings are in the game: Menu, Mods.', to);
+  for (const [name, list] of MODS) {
+    const set = document.createElement('fieldset');
+    make('legend', name, set);
+    for (const [id, title, text] of list) {
+      const row = make('label', '', set), box = document.createElement('input');
+      box.type = 'checkbox';
+      box.addEventListener('change', () => turn(id, box.checked));
+      row.append(box);
+      const words = make('span', '', row);
+      make('b', title, words);
+      make('small', text, words);
+      boxes.set(id, box);
+    }
+    to.append(set);
+  }
+  const off = make('button', 'Turn all off', to);
+  off.type = 'button';
+  off.addEventListener('click', () => { for (const id of [...state.on]) if (all.has(id)) turn(id, false); });
+  show();
+  document.getElementById('options').hidden = false;
+}
+
+/** The game has started: the mods' files, then the switches. */
+export async function give(program) {
+  const a = await fetch(new URL('./pkg/mods.json', import.meta.url));
+  if (!a.ok) throw new Error(`mods: ${a.status}`);
+  program.web_mods(await a.text());
+  vana = program;
+  tell();
+}
+
+/** The game's own Mods window switches them too. */
+export function follow() {
+  const now = vana?.web_mods_on();
+  if (!now) return;
+  const before = state.todo.size;
+  for (const id of state.todo) if (sent.has(id) && now.includes(id) === state.on.has(id)) { state.todo.delete(id); sent.delete(id); }
+  if (before !== state.todo.size) write();
+  if (state.todo.size || (now.length === state.on.size && now.every((id) => state.on.has(id)))) return;
+  state.on = new Set(now);
+  write();
+  show();
+}

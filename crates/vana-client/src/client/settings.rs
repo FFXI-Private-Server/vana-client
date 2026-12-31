@@ -1879,6 +1879,8 @@ impl SettingsUi {
         if self.on_mods() {
             let keys = self.catalogue_keys.clone();
             let m = self.mods_ui.get_or_insert_with(|| super::modsui::Mods::open(keys));
+            // A browser's page can't wait: the lists come in with tick.
+            #[cfg(not(target_arch = "wasm32"))]
             m.wait_scan();
             let _ = m.tick(&mut self.s.mods);
         }
