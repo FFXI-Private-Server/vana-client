@@ -2,6 +2,9 @@
 // they are there in every browser and on every device. This browser has a copy, and remembers which version it is.
 const API = '/api/play/files';
 const RETRY = 15000;
+// The files the game makes for a character it has none of. A new browser must not put these over the player's own on the
+// server, so they are only sent once the player has changed them.
+const UNTOUCHED = new Set(['6012.2889389006', '280.3207533531', '344.2709138207', '28.1260971943', '344.2477199205', '2204.2212974473', '152.92547523', '7624.444951920']);
 
 /** `put(path, bytes)`: a file for the game and this browser. `reread()`: the game reads them again. */
 export async function keeper({ who, put, reread }) {
@@ -35,7 +38,7 @@ export async function keeper({ who, put, reread }) {
     const out = [];
     for (const [path, b] of mine) {
       const name = path.startsWith(c.dir) ? path.slice(c.dir.length) : '/';
-      if (/^[a-z0-9_-]{1,24}\.[a-z0-9]{1,6}$/i.test(name) && b.length <= 65536 && c.versions[name]?.sum !== sum(b)) out.push([name, b]);
+      if (/^[a-z0-9_-]{1,24}\.[a-z0-9]{1,6}$/i.test(name) && b.length <= 65536 && c.versions[name]?.sum !== sum(b) && (c.versions[name] || !UNTOUCHED.has(sum(b)))) out.push([name, b]);
     }
     return out;
   };
