@@ -2026,13 +2026,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "3b83616f939a81dc81f4e04308c716bc5f1706715e4f5ac8d3b3c867f9f32b3c",
-          "size": 3866,
+          "sha256": "dfa8eeaac2197611a03136ce8010dadaed767358edd2094a5bac7c7b9682498c",
+          "size": 4171,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "199e7d6e891e20141ccdc34c65ef94ee68d79b9b26965ae6593c314a3e004468",
+          "sha256": "02b89cacfe02c364d362ca24bebd87392bf5d998d6cd309a835a694a9a916dab",
           "size": 1008,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/mod.toml"
         }
@@ -2040,29 +2040,44 @@
       "id": "map-notes",
       "kind": "lua",
       "name": "Map Notes",
-      "version": "1.0.3"
+      "version": "1.0.4"
     },
     {
       "authors": [],
+      "commands": {
+        "mapoverlay": {
+          "forms": [
+            {
+              "args": "",
+              "help": "Opens it, or closes it."
+            },
+            {
+              "args": "place",
+              "help": "The next click on it places a marker."
+            }
+          ],
+          "help": "The zone map over the game."
+        }
+      },
       "description": "Ctrl or Alt + O shows the zone map over the game (the map add-ons): pan it with a drag, zoom it with the wheel.",
       "files": [
         {
           "path": "init.lua",
-          "sha256": "cf5a763d01ec1231d0f2ea53ac74e07f1ca95ead5bb0bd76ba91416ad44152a1",
-          "size": 5151,
+          "sha256": "28280d6da464067cfd87e2beba162aa8a5a3cf09033754e75d13dcdfb44d0447",
+          "size": 5755,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "fd8fd448fa9080ab8831e15ceaa6862ececbfa6282e2fbf261d36151ad457692",
-          "size": 849,
+          "sha256": "cab06dec78e1732d04fada78cecae151a75b8126661d649a3dd5ad4ec86dcf26",
+          "size": 1042,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/mod.toml"
         }
       ],
       "id": "map-overlay",
       "kind": "lua",
       "name": "Map Overlay",
-      "version": "1.1.2"
+      "version": "1.1.3"
     },
     {
       "authors": [],
