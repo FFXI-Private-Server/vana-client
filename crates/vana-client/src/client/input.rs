@@ -560,7 +560,10 @@ impl Input {
             0x79 => (if self.typing && self.numlock { 0.0 } else { key(0x4d, 0x4b) }, stick(0x20_0000, 0x40_0000)),
             0x7a => (if self.typing && self.numlock { 0.0 } else { key(0x50, 0x48) }, stick(0x100_0000, 0x80_0000)),
             0x7c => (0.0, stick(0x10_0000, 0x8_0000)),
-            // The map's cursor mode (FUN_10122e30(7 / 8): numpad only, and the left stick).
+            // The map's cursor mode (FUN_10122e30(7 / 8): numpad only, and the left stick). Ours: the arrows too, for
+            // keyboards without a numpad.
+            0x9d if !self.typing && (self.held(0xcd) || self.held(0xcb)) => (key(0xcd, 0xcb), 0.0),
+            0x9e if !self.typing && (self.held(0xd0) || self.held(0xc8)) => (key(0xd0, 0xc8), 0.0),
             0x9d => (if self.typing && self.numlock { 0.0 } else { key(0x4d, 0x4b) }, stick(0x20_0000, 0x40_0000)),
             0x9e => (if self.typing && self.numlock { 0.0 } else { key(0x50, 0x48) }, stick(0x100_0000, 0x80_0000)),
             6 => (if arrows { key(0xcd, 0xcb) } else { 0.0 }, stick(0x2_0000, 0x4_0000)),

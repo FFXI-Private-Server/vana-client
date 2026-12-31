@@ -325,6 +325,8 @@ pub struct MapWin {
     op_key: i16,
     /// The placing cursor sprite's width, read as drawn; FUN_101fa1a0 halves it to find its centre.
     cursor_w: f32,
+    /// Ours: where the mouse was last, so the placing cursor follows it only while it moves.
+    mouse: Option<(f32, f32)>,
     need: Need,
     owned: bool,
     /// Teleport points (modes 1 / 3 / 6, 0 / 5 with the map).
@@ -662,8 +664,7 @@ impl MapWin {
     /// what was typed too.
     pub fn text_events(&mut self, events: &[egui::Event]) {
         let Some(l) = self.list.as_mut() else { return };
-        let Some((slot, text)) = l.rename.as_mut() else { return };
-        let slot = *slot;
+        let Some((_, text)) = l.rename.as_mut() else { return };
         let mut done = false;
         for ev in events {
             match ev {
@@ -682,11 +683,38 @@ impl MapWin {
             }
         }
         if done {
-            let text = std::mem::take(text);
-            l.rename = None;
-            // FUN_101fa440: the name and the save flag, changed or not.
+            self.name_done();
+        }
+    }
+
+    /// FUN_101fa440: the name and the save flag, changed or not. Ours: saved at once, as retail does only when the map
+    /// closes, which a closed browser tab never gets to.
+    fn name_done(&mut self) {
+        if let Some((slot, text)) = self.list.as_mut().and_then(|l| l.rename.take()) {
             self.marks.sets[0][slot].name = text;
             self.dirty = true;
+            self.save_marks();
+        }
+    }
+
+    /// Ours (retail's cursor takes the numpad and the stick only): the mouse over the map, on no window. The placing
+    /// cursor's centre follows it, a click or tap places the marker there; a click while it is named ends the name.
+    pub fn mouse(&mut self, p: (f32, f32), clicked: bool) {
+        if self.closing.is_some() {
+            return;
+        }
+        let moved = self.mouse.replace(p) != Some(p);
+        let half = self.cursor_w * 0.5;
+        let Some(l) = self.list.as_mut() else { return };
+        if let Some(c) = l.placing.as_mut() {
+            if moved || clicked {
+                c.1 = (p.0 - half, p.1 - half);
+            }
+            if clicked {
+                self.list_key(egui::Key::Enter);
+            }
+        } else if clicked {
+            self.name_done();
         }
     }
 
@@ -810,6 +838,7 @@ impl MapWin {
             no_record: false,
             op_key: -1,
             cursor_w: 0.0,
+            mouse: None,
             need,
             owned,
             points: points.then(Points::default),
@@ -1319,6 +1348,7 @@ impl MapWin {
                         2 if valid => {
                             self.marks.sets[0][row].valid = false;
                             self.dirty = true;
+                            self.save_marks();
                         }
                         2 => l.placing = Some((row, self.point)),
                         3 => l.rename = Some((row, self.marks.sets[0][row].name.clone())),
@@ -1568,6 +1598,14 @@ impl MapWin {
                     *a = (*a + if on { 6.0 } else { -6.0 } * ticks).clamp(0.0, 128.0);
                 }
             }
+        } else if self.fade.0 == 0.0 && self.set_shown(0) {
+            // Ours: our own markers show on the map as it opens, without going to Markers first.
+            for i in 0..10 {
+                if self.slot(0, i).is_some() {
+                    let a = &mut self.mark_alpha[0][i];
+                    *a = (*a + 6.0 * ticks).min(128.0);
+                }
+            }
         }
         if self.fade.0 == 0.0
             && let Some(p) = self.points.as_mut()
@@ -1809,11 +1847,8 @@ impl MapWin {
     /// FUN_101ee7b0 for the four sets: the sprite centred on its pixel, alpha << 24 | 0x808080; a label (colour 2,
     /// 0x606070, scaled by the alpha) at (+16, +1) for sets 0 / 1 and the picked member.
     fn draw_markers(&self, gu: &mut GameUi) {
-        // The window draws the records only while mapv3 lends them (+0x94).
-        if self.list.is_none() {
-            return;
-        }
-        for s in 0..4 {
+        // The window draws the records only while mapv3 lends them (+0x94); ours, our own markers always.
+        for s in 0..if self.list.is_some() { 4 } else { 1 } {
             for i in 0..10 {
                 let a = self.mark_alpha[s][i];
                 let Some((px, label, k)) = self.slot(s, i).filter(|_| a > 0.0) else { continue };
@@ -1966,6 +2001,7 @@ impl MapWin {
             cursor: keys.then(|| l.cursor as usize - 1),
             v2,
             placing: l.placing.is_some(),
+            naming: l.rename.is_some(),
         })
     }
 
@@ -2648,6 +2684,8 @@ pub struct MarkersLook {
     pub cursor: Option<usize>,
     pub v2: Option<(usize, u16, bool)>,
     pub placing: bool,
+    /// Its name is being typed.
+    pub naming: bool,
 }
 
 /// The marker sets' icons (keytops3), for the modern set strip.
@@ -3407,6 +3445,35 @@ mod marker_tests {
             assert_eq!((file.exists(), m.closing(), m.dirty), (kept, !gone, false));
         }
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A click places the marker under it and a second one ends its name; the file is there at once. The cursor follows
+    /// the mouse only while that moves, so the keys and the stick keep it otherwise.
+    #[test]
+    fn a_click_places_and_saves() {
+        let dir = std::env::temp_dir().join(format!("vana-mrk-click-{}", std::process::id()));
+        let mut m = win(Mode::Menu);
+        (m.mark_dir, m.set, m.cursor_w) = (Some(dir.clone()), 0, 20.0);
+        m.mouse((300.0, 200.0), true);
+        assert!(!m.marks.sets[0][0].valid);
+        for k in [K::Enter, K::ArrowDown, K::Enter] {
+            m.key(k);
+        }
+        m.mouse((400.0, 300.0), false);
+        assert_eq!(m.list.as_ref().unwrap().placing, Some((0, (390.0, 290.0))));
+        m.list.as_mut().unwrap().placing = Some((0, (5.0, 5.0)));
+        m.mouse((400.0, 300.0), false);
+        assert_eq!(m.list.as_ref().unwrap().placing, Some((0, (5.0, 5.0))));
+        m.mouse((400.0, 300.0), true);
+        assert!(m.typing() && m.marks.sets[0][0].valid);
+        let px = m.marks.sets[0][0].px;
+        let want = (400.0 / m.zoom + m.view.0 + m.shift.0, 300.0 / m.zoom + m.view.1 + m.shift.1);
+        assert!((px.0 as f32 - want.0).abs() <= 1.5 && (px.1 as f32 - want.1).abs() <= 1.5, "{px:?} {want:?}");
+        m.text_events(&[egui::Event::Text("Gate".into())]);
+        m.mouse((10.0, 10.0), true);
+        let kept = super::super::mapmark::MarkFile::load(&dir, 230, 0, 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!((m.typing(), kept.sets[0][0].name.as_str(), kept.sets[0][0].px), (false, "Gate", px));
     }
 
     /// FUN_101fa680 / FUN_101fd680: Left / Right ask for the positions once, whatever the set; an event map's mapv3

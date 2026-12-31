@@ -5002,6 +5002,12 @@ fn world_hud(
     }
     // The map covers the screen (mapframe takes the mouse), as does cnqframe. Both draw under the mods' HUD layer,
     // so this one keeps the mouse off the world only (not off that layer).
+    if let Some(p) = input.pointer.filter(|_| world.confirm.is_none())
+        && !blockers.iter().any(|b| (b[0]..=b[2]).contains(&p.0) && (b[1]..=b[3]).contains(&p.1))
+        && let Some(m) = world.map.as_mut()
+    {
+        m.mouse(p, input.clicked);
+    }
     let map_at = (world.map.is_some() || world.cnq.is_some()).then(|| {
         blockers.push([0.0, 0.0, sw, sh]);
         blockers.len() - 1

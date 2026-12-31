@@ -79,7 +79,12 @@ fn map_markers(p: &mut Panels, w: &mut World) {
     let (mut set_click, mut row_click, mut v2_row) = (None, None, None);
     let follow = v.cursor.is_some_and(|c| m.moved("map markers", c));
     let mut found = small_found(p, w, &[Small::Markers]);
-    p.panel("mapv3", Some(Title { icon: None, text: "Markers", note: None, name: false }), W, |ui| {
+    let note = match () {
+        _ if v.placing => Some("Click the map"),
+        _ if v.naming => Some("Name, then Enter"),
+        _ => None,
+    };
+    p.panel("mapv3", Some(Title { icon: None, text: "Markers", note, name: false }), W, |ui| {
         ui.horizontal(|ui| {
             for (s, &on) in v.sets.iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(36.0, 26.0), Sense::click());
