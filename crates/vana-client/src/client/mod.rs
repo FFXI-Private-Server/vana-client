@@ -2526,7 +2526,15 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
                 None => monstrosity::name(e).into(),
             };
             let p = entity_plate(*id, e);
-            let (prefix, icon) = plate::prefix(&p);
+            let (mut prefix, icon) = plate::prefix(&p);
+            let mut name = name;
+            if world.modern
+                && p.pc
+                && let Some(short) = plate::ai_name(&name).map(str::to_owned)
+            {
+                prefix.insert(0, plate::AI);
+                name = short.into();
+            }
             if world.modern {
                 modern::plates::draw(
                     gu,

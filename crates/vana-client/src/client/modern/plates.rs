@@ -195,7 +195,7 @@ pub fn draw(
 }
 
 /// The modern badges by retail's glyph byte (assets/modern/badges, from the VectorCraft set the user approved).
-const BADGES: [(u8, &[u8]); 32] = [
+const BADGES: [(u8, &[u8]); 33] = [
     (0x8e, include_bytes!("../../../assets/modern/badges/badge_8e.png")),
     (0x8f, include_bytes!("../../../assets/modern/badges/badge_8f.png")),
     (0x90, include_bytes!("../../../assets/modern/badges/badge_90.png")),
@@ -228,6 +228,8 @@ const BADGES: [(u8, &[u8]); 32] = [
     (0xaf, include_bytes!("../../../assets/modern/badges/badge_af.png")),
     (0xb0, include_bytes!("../../../assets/modern/badges/badge_b0.png")),
     (0xb1, include_bytes!("../../../assets/modern/badges/badge_b1.png")),
+    // Ours: an AI player (plate::AI).
+    (0xb8, include_bytes!("../../../assets/modern/badges/badge_b8.png")),
 ];
 
 /// The prefix's badges in order: rank bytes 0xc8..0xcd as the sword and shield with their 0..2 stars (FUN_10086210),
@@ -241,7 +243,7 @@ fn badges(prefix: &[u8]) -> Vec<u8> {
                 out.extend((0..(c - 0xc8) % 3).map(|_| 0xaa));
             }
             0x96..=0x98 => out.push(0x96),
-            0x8e..=0xb1 => out.push(c),
+            0x8e..=0xb1 | super::super::plate::AI => out.push(c),
             _ => {}
         }
     }
