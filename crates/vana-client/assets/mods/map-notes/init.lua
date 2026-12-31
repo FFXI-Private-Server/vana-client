@@ -1,4 +1,4 @@
--- Notes on the map (boussole and kin): pins at places in a zone (kept for every character), party members in sight
+-- Notes on the map (boussole and kin): pins at places in a zone (kept for every character), party members
 -- and tracked names, drawn over the Map Overlay's box while it is open.
 
 local NOTE = { 236, 196, 92, 255 }
@@ -49,9 +49,14 @@ events.on("frame", function()
     end
     if settings.get("party") then
       local me = (game.player() or {}).id
+      local far = {}
+      if game.party_places then
+        for _, p in ipairs(game.party_places()) do far[p.id] = p end
+      end
       for _, m in ipairs(game.party()) do
         local e = m.id ~= me and m.in_zone and game.entity(m.id)
-        if e and e.pos then mark(now, v, "party" .. m.id, e.pos.x, e.pos.z, PARTY, m.name) end
+        local p = e and e.pos or m.id ~= me and far[m.id]
+        if p then mark(now, v, "party" .. m.id, p.x, p.z, PARTY, m.name) end
       end
     end
     local track = store().track

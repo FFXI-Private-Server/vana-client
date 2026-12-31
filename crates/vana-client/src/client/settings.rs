@@ -2192,7 +2192,15 @@ impl SettingsUi {
     /// The indexes in `s.mods` of the page's kind, in order.
     fn on_page(&self) -> Vec<usize> {
         let lua = self.lua_page();
-        (0..self.s.mods.len()).filter(|&i| self.lua_names.contains(&self.s.mods[i].name) == lua).collect()
+        #[cfg(target_arch = "wasm32")]
+        let always = crate::web::always();
+        #[cfg(target_arch = "wasm32")]
+        let shown = |name: &String| !always.contains(name);
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown = |_: &String| true;
+        (0..self.s.mods.len())
+            .filter(|&i| self.lua_names.contains(&self.s.mods[i].name) == lua && shown(&self.s.mods[i].name))
+            .collect()
     }
 
     /// Rows below the page name.

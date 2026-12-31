@@ -895,7 +895,7 @@ impl Default for Config {
             minimap_dock: 0,
             minimap_size: 1,
             minimap_span: 160.0,
-            map_overlay_opacity: 0.6,
+            map_overlay_opacity: 0.25,
             rest_models: Default::default(),
             cursor_size: 0,
             keys_hide_cursor: true,

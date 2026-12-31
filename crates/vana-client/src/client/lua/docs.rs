@@ -1062,6 +1062,13 @@ pub const FUNCS: &[Func] = &[
     },
     Func {
         ns: "game",
+        name: "party_places",
+        doc: "Where the other party and alliance members on our map page are, however far away; the server is asked every 2 seconds while this is called.",
+        params: &[],
+        ret: "{id: integer, name: string, x: number, y: number, z: number}[]",
+    },
+    Func {
+        ns: "game",
         name: "items",
         doc: "A bag's items in the list's order (0 inventory, 1 safe, 2 storage, 3 temporary, 4 locker, 5 satchel, 6 sack, 7 case, 8.. wardrobes).",
         params: &[("bag", "integer", "")],

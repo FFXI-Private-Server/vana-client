@@ -215,6 +215,12 @@ pub fn update(w: &mut World, gu: Option<&GameUi>, input: &mut super::input::Inpu
     // The pad's other buttons (FUN_101af190, English).
     if input.test(0x94, PRESS) {
         w.sounds.push(Ui::Cancel as u32);
+        // Ours: over the map's note popup only the keyboard goes, and the next press cancels the note.
+        if w.map.as_ref().is_some_and(|m| m.note_text().is_some()) {
+            w.swkbd = None;
+            input.consume();
+            return;
+        }
         send_key(w, egui::Key::Escape);
     }
     for (f, key) in [
@@ -312,6 +318,13 @@ pub fn place_once(k: &Keyboard, place: impl FnOnce() -> (f32, f32)) -> (f32, f32
 /// SHIFT's page is up (12 over 11, 7 over 8).
 pub fn shifted(k: &Keyboard) -> bool {
     matches!(k.page, 12 | 7)
+}
+
+/// Opens it over the open text field, whatever config 0xc9 says (the map's note popup).
+pub fn open(w: &mut World) {
+    if w.swkbd.is_none() {
+        w.swkbd = Some(Keyboard { page: first_page(5), cursor: 8, at: Default::default() });
+    }
 }
 
 /// The pointer on child `c` (the modern layer): the cursor moves there (SE 0001).

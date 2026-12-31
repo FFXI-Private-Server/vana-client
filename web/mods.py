@@ -6,6 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 MODS = HERE.parent / "crates/vana-client/assets/mods"
 ids = re.findall(r"^    \['([\w-]+)', ", (HERE / "mods.js").read_text(), re.M)
+ids += re.findall(r"'([\w-]+)'", re.search(r"^const FIXED = (.*)$", (HERE / "mods.js").read_text(), re.M)[1])  # not in the menu
 out = {}
 for i in ids:
     for f in sorted((MODS / i).rglob("*")):

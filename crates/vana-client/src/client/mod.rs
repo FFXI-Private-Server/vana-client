@@ -4378,6 +4378,15 @@ fn world_hud(
     }
     // FUN_101630e0, first in the UI pass: over the plates (the scene's), under every window.
     credits::draw(gu, world, sw, sh);
+    // Ours: the party members' places for the maps of mods (game.party_places), as the map window asks for them.
+    if world.in_scene()
+        && !event::active(world)
+        && world.party.members().skip(1).any(|m| m.away == 0)
+        && world.scan.ask_places()
+    {
+        let body = (world.pos_zone as u32).to_le_bytes().to_vec();
+        let _ = world.net.commands.send(NetCommand::Packet { id: 0x0D2, body });
+    }
     // The Lua mods' HUD elements, over the plates and under every window.
     lua::draw_hud(gu, world);
     if let Some(m) = world.cnq.as_mut() {
@@ -7822,6 +7831,10 @@ struct World {
     /// The software keyboard (client/swkbd.rs), what it typed for the next frame's input, and whether it comes back
     /// after the zone.
     swkbd: Option<swkbd::Keyboard>,
+    /// The pad word of the last frame, for the map's buttons.
+    pad_before: u64,
+    /// The software keyboard is up, or a button that was down with it still is.
+    pad_wait: bool,
     swkbd_out: Vec<egui::Event>,
     /// Keys a mouse button stands for (`middle_release`), for the next frame's input.
     mouse_keys: Vec<egui::Event>,
@@ -11083,6 +11096,8 @@ impl App {
                             pad_hold: 0,
                             palette_flip: None,
                             swkbd: None,
+                            pad_before: 0,
+                            pad_wait: false,
                             swkbd_out: Vec::new(),
                             mouse_keys: Vec::new(),
                             middle_click: false,
@@ -13458,7 +13473,10 @@ impl App {
                     }
                 }
                 // FUN_100f07b0: handled where the map records are.
-                NetEvent::MapGroup { id, zone, pos } => world.map_cmds.push(map::Cmd::Party { id, zone, pos }),
+                NetEvent::MapGroup { id, zone, pos } => {
+                    world.scan.places.insert(id, (zone, pos, std::time::Instant::now()));
+                    world.map_cmds.push(map::Cmd::Party { id, zone, pos });
+                }
                 NetEvent::EventAnswer { id, data } => {
                     if let Some(l) = world.event.as_mut() {
                         l.rt.answer(id, &data);
@@ -17919,7 +17937,15 @@ impl App {
                 {
                     let character = uiconf::character(&world.world_name, &world.name);
                     let job = uiconf::job_of(world).map(str::to_string);
-                    for s in crate::web::take_switches() {
+                    // Some are part of the game here: on for every character, with no switch.
+                    let mut switches = crate::web::take_switches();
+                    for id in crate::web::always() {
+                        let on = |m: &crate::config::ModRef| m.active(Some(&character), job.as_deref()) == Some(true);
+                        if !self.cfg.mods.iter().any(|m| m.name == id && on(m)) {
+                            switches.push(crate::web::Switch { id, on: true, settings: Vec::new() });
+                        }
+                    }
+                    for s in switches {
                         let set = |list: &mut Vec<crate::config::ModRef>| {
                             if !list.iter().any(|r| r.name == s.id) {
                                 list.push(crate::config::ModRef::new(s.id.clone(), false));
@@ -18880,7 +18906,7 @@ impl App {
             Phase::World(w) => window_over_actions(w) && !w.typing,
             _ => true,
         };
-        let keyboard = matches!(&self.phase, Phase::World(w) if w.swkbd.is_some());
+        let keyboard = matches!(&self.phase, Phase::World(w) if w.swkbd.is_some() || w.pad_wait);
         let party_cursor = matches!(&self.phase, Phase::World(w) if w.party_cursor.is_some());
         // The Controller window waiting for a button: the pad goes to it.
         let capture = matches!(&self.phase, Phase::World(w) if w.padcfg.open && w.padcfg.listening.is_some());
@@ -18902,7 +18928,31 @@ impl App {
         if let Phase::World(w) = &mut self.phase {
             lua::input::pad_mapped(w, pad.mapped, pad.slots);
         }
-        self.input.set_pad(pad.pad);
+        // Ours: Start is the map (retail's log out), and with the map open Select adds a note, then its keyboard.
+        let mut word = pad.pad;
+        if let Phase::World(w) = &mut self.phase {
+            const START: u64 = gamepad::bit(15);
+            const SELECT: u64 = gamepad::bit(16);
+            let pressed = word & !std::mem::replace(&mut w.pad_before, word);
+            // The button that ended the software keyboard is not a key for what is under it.
+            let held = word & (gamepad::bit(gamepad::slot::CONFIRM) | gamepad::bit(gamepad::slot::CANCEL)) != 0;
+            w.pad_wait = w.swkbd.is_some() || (w.pad_wait && held);
+            if pressed & START != 0 {
+                map::toggle(w);
+            }
+            word &= !START;
+            if w.map.is_some() {
+                if pressed & SELECT != 0 {
+                    if w.map.as_ref().is_some_and(|m| m.note_text().is_some()) {
+                        swkbd::open(w);
+                    } else if let Some(gu) = self.game_ui.as_ref() {
+                        map::add_note(w, gu.map_regions());
+                    }
+                }
+                word &= !SELECT;
+            }
+        }
+        self.input.set_pad(word);
         self.input.set_stick(pad.stick);
         self.keep_awake.update(pad.used);
         if pad.pressed && !self.dragging && !self.left_down {

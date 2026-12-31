@@ -109,14 +109,15 @@ pub async fn web_start(base: String, list: String, server: String) -> Result<(),
 }
 
 /// The mods that come with the page (web/mods.py): a JSON object of "folder/file" to its text, put where installed mods
-/// are. They are not kept in the browser: each visit has the page's own.
+/// are. They are not kept in the browser: each visit has the page's own. `always`: those with no switch.
 #[wasm_bindgen]
-pub fn web_mods(files: &str) {
+pub fn web_mods(files: &str, always: Vec<String>) {
     match serde_json::from_str::<std::collections::BTreeMap<String, String>>(files) {
         Ok(all) => {
             for (path, text) in all {
                 std::fs::put(&config::mods_dir().join(path).to_string_lossy(), text.into_bytes());
             }
+            *ALWAYS.lock().unwrap() = always;
         }
         Err(e) => log::warn!("the page's mods: {e}"),
     }
@@ -137,6 +138,13 @@ pub struct Switch {
 #[wasm_bindgen]
 pub fn web_mod(id: String, on: bool, settings: Vec<String>) {
     SWITCHES.lock().unwrap().push(Switch { id, on, settings });
+}
+
+/// The mods that are always on and have no switch, as the page says (mods.js); empty until it gave their files.
+static ALWAYS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn always() -> Vec<String> {
+    ALWAYS.lock().unwrap().clone()
 }
 
 pub fn take_switches() -> Vec<Switch> {

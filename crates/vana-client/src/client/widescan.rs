@@ -42,6 +42,11 @@ pub struct Scan {
     pub party_key: Option<u8>,
     /// Where we stood (world x, z) when the list was asked for: the results' offsets are from there.
     pub origin: (f32, f32),
+    /// Ours: where the party members in our zone are (server id: zone, place, when), however far away, from the same
+    /// s2c 0x0A0 the map window asks for; asked every two seconds while a mod reads it (`wanted`: when one last did).
+    pub places: std::collections::HashMap<u32, (u16, [f32; 3], std::time::Instant)>,
+    pub wanted: std::cell::Cell<Option<std::time::Instant>>,
+    pub places_asked: Option<std::time::Instant>,
     /// When c2s 0x0F5 went, until the server confirms (it answers nothing when it refuses: out of range).
     pub asked: Option<std::time::Instant>,
 }
@@ -51,7 +56,26 @@ fn next_generation() -> u64 {
     N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
+/// How often the members' places are asked for, and how long one counts without a new answer.
+const PLACES_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+const PLACES_LAST: std::time::Duration = std::time::Duration::from_secs(10);
+
 impl Scan {
+    /// A member's last known place in `zone` (`places`).
+    pub fn place_of(&self, id: u32, zone: u16) -> Option<[f32; 3]> {
+        self.places.get(&id).filter(|p| p.0 == zone && p.2.elapsed() < PLACES_LAST).map(|p| p.1)
+    }
+
+    /// It is time to ask for the members' places again.
+    pub fn ask_places(&mut self) -> bool {
+        let wanted = self.wanted.get().is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1));
+        let due = self.places_asked.is_none_or(|t| t.elapsed() >= PLACES_EVERY);
+        if wanted && due {
+            self.places_asked = Some(std::time::Instant::now());
+        }
+        wanted && due
+    }
+
     /// FUN_100f9360: the packet to send. While the server's last list is still open, c2s 0x0F6 (tracking end);
     /// otherwise the store is cleared (results, tracking, list state) and c2s 0x0F4 asks for a new list.
     pub fn start(&mut self) -> u16 {

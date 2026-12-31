@@ -1,4 +1,4 @@
--- The zone map over the game (the map add-ons). Ctrl or Alt + O opens and closes it: in a box in the middle of the
+-- The zone map over the game (the map add-ons). Ctrl or Alt + O opens and closes it: in a box at the right of the
 -- screen at its Map Overlay Opacity (the client option map_opacity, which the client applies to HUD maps and the
 -- minimap's marker), what the map window shows where we stand (the map with our marker; retail's NO MAP while
 -- the map is not ours, or not ours yet), the error sound where no map exists. A left drag pans it, the wheel zooms at
@@ -14,7 +14,7 @@ local drag
 local function box()
   local s = hud.screen()
   local side = math.floor(math.min(s.width, s.height) * BOX + 0.5)
-  return math.floor((s.width - side) / 2 + 0.5), math.floor((s.height - side) / 2 + 0.5), side
+  return math.floor(s.width - side - 8 * s.ui_scale + 0.5), math.floor((s.height - side) / 2 + 0.5), side
 end
 
 -- The image stays over the whole box.

@@ -192,6 +192,18 @@ events.on("target_change", function()
 end)
 ```
 
+## `game.party_places`
+
+```lua
+game.party_places() -> {id, name, x, y, z}[]
+```
+
+Where the other members of your party and alliance are on the map page you are on, however far away. The client asks the server every 2 seconds while a mod calls this, so the first answer takes a moment and each place is up to 2 seconds old; for a member in sight `game.entity(id).pos` is newer. Members in another zone or on another page of the map are left out.
+
+**Returns** a list, empty when nobody else is there. Never nil.
+
+**Errors** "game state is not available here" in the lobby or a chat filter.
+
 ## `game.party`
 
 ```lua

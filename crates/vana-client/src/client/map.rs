@@ -255,6 +255,14 @@ struct List {
     rename: Option<(usize, String)>,
 }
 
+/// A note about to be added where we stand: its map pixel and name; a name not touched yet goes with the first letter.
+struct Note {
+    slot: usize,
+    px: (i16, i16),
+    text: String,
+    fresh: bool,
+}
+
 /// The placing cursor's sprite (keytops3, the window's sprite list entry 1 at +0x118).
 const PLACE_CURSOR: usize = 151;
 /// mapv3's name column (FUN_101cb320's width limit).
@@ -356,6 +364,8 @@ pub struct MapWin {
     mark_alpha: [[f32; 10]; 4],
     /// Sets 2 / 3: the one member of each whose label shows (flag 8 cleared by FUN_101fa6d0; it stays over set changes).
     label_only: [Option<usize>; 2],
+    /// The popup that names a note for where we stand (ours).
+    note: Option<Note>,
     list: Option<List>,
     /// Change Map's list (maplist) while open.
     pub maplist: Option<MapList>,
@@ -656,13 +666,77 @@ impl MapWin {
 
     /// The marker name entry is open: it takes the keys and characters.
     pub fn typing(&self) -> bool {
-        self.list.as_ref().is_some_and(|l| l.rename.is_some())
+        self.note.is_some() || self.list.as_ref().is_some_and(|l| l.rename.is_some())
+    }
+
+    /// The buttons over the map (ours): shown on a map the player opened, once no list or prompt of it is up.
+    pub fn buttons(&self) -> bool {
+        self.closing.is_none()
+            && self.primer.is_none()
+            && self.note.is_none()
+            && self.list.is_none()
+            && self.scan.is_none()
+            && self.maplist.is_none()
+            && matches!(self.mode, Mode::Menu | Mode::Other)
+    }
+
+    /// The first of our ten markers that is free.
+    fn free_slot(&self) -> Option<usize> {
+        self.marks.sets[0].iter().position(|m| !m.valid)
+    }
+
+    /// The note popup's name.
+    pub fn note_text(&self) -> Option<&str> {
+        self.note.as_ref().map(|n| n.text.as_str())
+    }
+
+    /// The note popup ends: its marker saved, or nothing.
+    pub fn note_done(&mut self, save: bool) {
+        let Some(n) = self.note.take() else { return };
+        if save {
+            let name = n.text.trim().to_string();
+            self.marks.sets[0][n.slot] = super::mapmark::Slot { px: n.px, name, valid: true };
+            self.set = 0;
+            self.dirty = true;
+            self.save_marks();
+        }
+        self.sounds.push(if save { crate::audio::Ui::Select } else { crate::audio::Ui::Cancel } as u32);
+    }
+
+    fn note_events(&mut self, events: &[egui::Event]) {
+        for ev in events {
+            let Some(n) = self.note.as_mut() else { return };
+            match ev {
+                egui::Event::Text(t) | egui::Event::Paste(t) => {
+                    for c in t.chars().filter(|c| (' '..='~').contains(c)) {
+                        if std::mem::take(&mut n.fresh) {
+                            n.text.clear();
+                        }
+                        if n.text.chars().count() < 15 {
+                            n.text.push(c);
+                        }
+                    }
+                }
+                egui::Event::Key { key: egui::Key::Backspace, pressed: true, .. } => {
+                    if std::mem::take(&mut n.fresh) {
+                        n.text.clear();
+                    }
+                    n.text.pop();
+                }
+                egui::Event::Key { key: egui::Key::Enter, pressed: true, repeat: false, .. } => self.note_done(true),
+                egui::Event::Key { key: egui::Key::Escape, pressed: true, repeat: false, .. } => self.note_done(false),
+                _ => {}
+            }
+        }
     }
 
     /// The name entry's keys: up to 15 characters, Backspace. Enter (the input's done callback, message 0x11) and
     /// Escape (message 6) both end in FUN_101fd450(1), which copies the input's text into the slot: Escape keeps
     /// what was typed too.
     pub fn text_events(&mut self, events: &[egui::Event]) {
+        if self.note.is_some() {
+            return self.note_events(events);
+        }
         let Some(l) = self.list.as_mut() else { return };
         let Some((_, text)) = l.rename.as_mut() else { return };
         let mut done = false;
@@ -700,7 +774,7 @@ impl MapWin {
     /// Ours (retail's cursor takes the numpad and the stick only): the mouse over the map, on no window. The placing
     /// cursor's centre follows it, a click or tap places the marker there; a click while it is named ends the name.
     pub fn mouse(&mut self, p: (f32, f32), clicked: bool) {
-        if self.closing.is_some() {
+        if self.closing.is_some() || self.note.is_some() {
             return;
         }
         let moved = self.mouse.replace(p) != Some(p);
@@ -858,6 +932,7 @@ impl MapWin {
             here: false,
             mark_alpha: [[0.0; 10]; 4],
             label_only: [None; 2],
+            note: None,
             list: None,
             maplist: None,
             reopen: None,
@@ -1097,7 +1172,7 @@ impl MapWin {
     pub fn begin_close(&mut self) {
         if self.closing.is_none() {
             self.save_marks();
-            self.list = None;
+            (self.list, self.note) = (None, None);
             self.closing = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
             self.fade = (self.fade.0, 255.0, 16.0);
         }
@@ -2801,6 +2876,70 @@ pub fn key(w: &mut World, key: egui::Key) {
     {
         w.game.set(0x8a, m.zoom_cfg());
         m.begin_close();
+    }
+}
+
+/// Opens the map, or closes the one the player opened: the Map button, and the controller's Start (ours).
+pub fn toggle(w: &mut World) {
+    let Some(m) = w.map.as_mut() else {
+        if w.room_flag {
+            super::textcmd::refuse(w, 0x44);
+        } else if !super::event::active(w) && w.cnq.is_none() && !super::text_field_open(w) {
+            w.map_cmds.push(Cmd::Menu);
+        }
+        return;
+    };
+    if m.typing() || m.closing() || !matches!(m.mode, Mode::Menu | Mode::Other) {
+        return;
+    }
+    w.game.set(0x8a, m.zoom_cfg());
+    m.begin_close();
+    w.sounds.push(crate::audio::Ui::Cancel as u32);
+}
+
+const NOTE: [u8; 4] = [255, 200, 120, 255];
+
+/// The map's Add note here: the popup for a marker where we stand, named after the grid square until something is typed.
+pub fn add_note(w: &mut World, regions: &[Region]) {
+    let grid = grid_text(w, regions).replace(['(', ')', '?'], "");
+    let (pos, key) = (w.pos, sub_key(w, -1, true));
+    let here = w.pos_zone as i16;
+    let Some(m) = w.map.as_mut().filter(|m| m.buttons()) else { return };
+    let why = if !m.owned {
+        "You don't have this area's map yet."
+    } else if m.region.zone != here || m.key != key || !m.set_shown(0) {
+        "You are not on this map."
+    } else if let Some(slot) = m.free_slot() {
+        let (px, py) = m.region.px(pos.x, pos.z);
+        let text = if grid.len() > 1 { format!("Note {grid}") } else { "Note".into() };
+        m.note = Some(Note { slot, px: (px as i16, py as i16), text, fresh: true });
+        m.scroll_to_px((px as f32, py as f32));
+        w.sounds.push(crate::audio::Ui::Select as u32);
+        return;
+    } else {
+        "This map has ten markers already. Remove one first: Markers."
+    };
+    w.sounds.push(crate::audio::Ui::Error as u32);
+    w.chat.push_colour(why.into(), NOTE);
+}
+
+/// The map's Place marker: a free marker follows the mouse or the stick, as from the Markers list.
+pub fn place_marker(w: &mut World) {
+    let Some(m) = w.map.as_mut().filter(|m| m.buttons()) else { return };
+    match m.free_slot().filter(|_| m.set_shown(0)) {
+        Some(slot) => {
+            m.set = 0;
+            m.list = Some(List { cursor: slot as u16 + 1, placing: Some((slot, m.point)), ..Default::default() });
+            w.sounds.push(crate::audio::Ui::Select as u32);
+        }
+        None => {
+            let why = match m.owned {
+                true => "This map has ten markers already. Remove one first: Markers.",
+                false => "You don't have this area's map yet.",
+            };
+            w.sounds.push(crate::audio::Ui::Error as u32);
+            w.chat.push_colour(why.into(), NOTE);
+        }
     }
 }
 

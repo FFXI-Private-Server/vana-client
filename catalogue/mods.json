@@ -762,13 +762,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "d84cd5df2ea3b66ce8939764c6013aa15ae71cb24511490a794869975e1b3b0e",
-          "size": 4950,
+          "sha256": "b0395bdcb6b4019d7b1c986783935ffc4d2c5dfbe089d4b5b0cf940361e325bf",
+          "size": 4926,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/dialogue-bubbles/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "e79a9d7d356919530fc8c35145a8444e38b6d8a95728c5950793a5d79c81921c",
+          "sha256": "cae55b02df3c6b417d2b6c2d5eecea21e0566d39d69800e5543410751afaa319",
           "size": 1014,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/dialogue-bubbles/mod.toml"
         }
@@ -776,7 +776,7 @@
       "id": "dialogue-bubbles",
       "kind": "lua",
       "name": "Dialogue Bubbles",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [
@@ -2026,21 +2026,21 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "93829992bf5b338b407e0a300b256d8485985cfdf599f472610c2254a3057c1f",
-          "size": 3703,
+          "sha256": "3b83616f939a81dc81f4e04308c716bc5f1706715e4f5ac8d3b3c867f9f32b3c",
+          "size": 3866,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "5ff3a7fc8959811318a5dab2907191d9261b0bdc735eff65daab4dd094ecb1ae",
-          "size": 987,
+          "sha256": "199e7d6e891e20141ccdc34c65ef94ee68d79b9b26965ae6593c314a3e004468",
+          "size": 1008,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/mod.toml"
         }
       ],
       "id": "map-notes",
       "kind": "lua",
       "name": "Map Notes",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [],
@@ -2048,21 +2048,21 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "df1c4ae32c5617239ba103e6b61af0b5976e28cb6fb9264a37103a443e785201",
-          "size": 5141,
+          "sha256": "cf5a763d01ec1231d0f2ea53ac74e07f1ca95ead5bb0bd76ba91416ad44152a1",
+          "size": 5151,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "3023d2d07fda75bc36f94241d9cd8a350a945b35e79f5332f961b3153d2e24cd",
-          "size": 848,
+          "sha256": "fd8fd448fa9080ab8831e15ceaa6862ececbfa6282e2fbf261d36151ad457692",
+          "size": 849,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/mod.toml"
         }
       ],
       "id": "map-overlay",
       "kind": "lua",
       "name": "Map Overlay",
-      "version": "1.1.1"
+      "version": "1.1.2"
     },
     {
       "authors": [],
@@ -2070,13 +2070,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "89e83ffded5eaacd633e83570b6930127ebf479190588ec470d913e6e80d888d",
-          "size": 3230,
+          "sha256": "5da877c8d9a97ec56eb43c5435790d9ecc094d8aff5a383d9bd59f700bf016bb",
+          "size": 3979,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/minimap/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "3351e64e291a321f2218e537c46018a3aeda9361878143f357793065ef101cc8",
+          "sha256": "a0d7555a550511de9a4cf90ad7f8bba8a186b46c7e347cae7f852c4389ad0132",
           "size": 360,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/minimap/mod.toml"
         }
@@ -2084,7 +2084,7 @@
       "id": "minimap",
       "kind": "lua",
       "name": "Minimap",
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "authors": [],

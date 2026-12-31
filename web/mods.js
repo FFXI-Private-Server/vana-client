@@ -1,10 +1,11 @@
 // The mods of the page's Options menu (they come with the client: mods.py). Each: folder in assets/mods, name, what it
 // does, and the settings that make it show something when it is switched on (none: it only has to run).
+import { phone } from './touch.js';
+
 const on = ['on'];
-export const MODS = [
+const EVERY = [
   ['Popular', [
     ['minimap', 'Minimap', 'A small map in a corner that follows you and shows what is near.', on],
-    ['map-overlay', 'Map Overlay', 'The zone map over the game: Alt + O.', on],
     ['timers', 'Timers', 'Recasts, your effects and the ones you put on others.', on],
     ['target-info', 'Target Info', 'Your target’s distance and HP percent.', ['distance', 'hpp']],
     ['skillchain', 'Skillchain Helper', 'Which skillchains your party can make, and when to magic burst.', on],
@@ -18,9 +19,7 @@ export const MODS = [
     ['hotbar', 'Hotbars', 'Bars of actions with icons and recasts. //hb sets them up.', on],
   ]],
   ['Map', [
-    ['map-notes', 'Map Notes', 'Your own notes on the Map Overlay: //mapnote add and the text.', on],
     ['exit-markers', 'Exit Markers', 'Shows on the ground where a zone ends.', on],
-    ['zone-banner', 'Zone Banner', 'The zone’s name when you come in.', on],
   ]],
   ['Fighting', [
     ['target-bar', 'Target Bar', 'A large HP bar for your target, with what it is casting.', on],
@@ -56,17 +55,24 @@ export const MODS = [
   ]],
   ['Looks', [
     ['clock', 'Clock', 'Your own time and the moon next to the game’s clock.', on],
-    ['dialogue-bubbles', 'Dialogue Bubbles', 'What people say, in speech bubbles.', on],
     ['cutscene-speed', 'Cutscene Speed', 'Plays cutscenes faster.', on],
     ['camera-range', 'Camera Range', 'How far away the camera stays. Set the distance in its settings.', on],
     ['visual-tweaks', 'Visual Tweaks', 'Brightness, colours and drawn looks. Choose them in its settings.', on],
   ]],
 ];
 
-const KEY = 'ffxi-mods';
+/** On a computer always on, so not in the menu. mods.py reads this line. */
+const FIXED = ['dialogue-bubbles', 'map-overlay', 'map-notes', 'zone-banner'];
+/** A phone has room and buttons for few: these are always on, those can be chosen, and the rest is not there at all. */
+const ALWAYS = phone ? ['timestamps', 'zone-banner'] : FIXED;
+const CHOICE = ['chat-alerts', 'target-info'];
+/** On the first time a character plays; the player can switch them off. */
+const FIRST = phone ? [] : ['dps'];
+const MODS = phone ? [['Mods', EVERY.flatMap(([, l]) => l).filter(([id]) => CHOICE.includes(id))]] : EVERY;
+const KEY = 'ffxi-mods', MET = 'ffxi-mods-met';
 const all = new Map(MODS.flatMap(([, l]) => l.map((m) => [m[0], m])));
 /** on: the mods that are on. todo: switched here, not yet told to the game. */
-const read = () => { try { const s = JSON.parse(localStorage[KEY]); return { on: new Set(s.on), todo: new Set(s.todo) }; } catch { return { on: new Set(), todo: new Set() }; } };
+const read = () => { try { const s = JSON.parse(localStorage[KEY]); const mine = (l) => new Set((l ?? []).filter((id) => !ALWAYS.includes(id))); return { on: mine(s.on), todo: mine(s.todo) }; } catch { return { on: new Set(), todo: new Set() }; } };
 const state = read();
 const write = () => { try { localStorage[KEY] = JSON.stringify({ on: [...state.on], todo: [...state.todo] }); } catch { /* not kept in this browser */ } };
 
@@ -123,17 +129,26 @@ export function menu() {
 export async function give(program) {
   const a = await fetch(new URL('./pkg/mods.json', import.meta.url));
   if (!a.ok) throw new Error(`mods: ${a.status}`);
-  program.web_mods(await a.text());
+  let files = await a.text();
+  if (phone) files = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(files)).filter(([f]) => [...ALWAYS, ...CHOICE].includes(f.split('/')[0]))));
+  program.web_mods(files, ALWAYS);
   vana = program;
   tell();
 }
 
 /** The game's own Mods window switches them too. */
 export function follow() {
-  const now = vana?.web_mods_on();
+  const now = vana?.web_mods_on()?.filter((id) => !ALWAYS.includes(id));
   if (!now) return;
-  const who = `These are ${now.shift()}’s. Each character has its own.`, line = document.getElementById('whose');
+  const name = now.shift(), who = `These are ${name}’s. Each character has its own.`, line = document.getElementById('whose');
   if (line.textContent !== who) line.textContent = who;
+  try {
+    const met = JSON.parse(localStorage[MET] ?? '[]');
+    if (FIRST.length && !met.includes(name)) {
+      localStorage[MET] = JSON.stringify([...met, name]);
+      for (const id of FIRST) if (!now.includes(id) && !state.todo.has(id)) turn(id, true);
+    }
+  } catch { /* nothing is kept in this browser: then not by itself */ }
   const before = state.todo.size;
   for (const id of state.todo) if (sent.has(id) && now.includes(id) === state.on.has(id)) { state.todo.delete(id); sent.delete(id); }
   if (before !== state.todo.size) write();

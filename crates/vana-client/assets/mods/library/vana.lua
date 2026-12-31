@@ -994,6 +994,10 @@ function game.target() end
 ---@return vana.Member[]
 function game.party() end
 
+--- Where the other party and alliance members on our map page are, however far away; the server is asked every 2 seconds while this is called.
+---@return {id: integer, name: string, x: number, y: number, z: number}[]
+function game.party_places() end
+
 --- A bag's items in the list's order (0 inventory, 1 safe, 2 storage, 3 temporary, 4 locker, 5 satchel, 6 sack, 7 case, 8.. wardrobes).
 ---@param bag integer 
 ---@return vana.Item[]
