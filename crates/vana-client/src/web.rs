@@ -87,6 +87,32 @@ pub(crate) fn take_reread() -> bool {
     REREAD.swap(false, std::sync::atomic::Ordering::AcqRel)
 }
 
+/// The browser took the graphics device away (the computer slept, its graphics process ended): asks for a new one, which
+/// the game takes at its next frame (client/relight.rs). The connection to the server goes on meanwhile.
+#[wasm_bindgen]
+pub async fn web_regain() -> Result<(), JsValue> {
+    crate::render::prepare_web().await.map_err(|e| JsValue::from(format!("{e:#}")))?;
+    REGAIN.store(1, std::sync::atomic::Ordering::Release);
+    Ok(())
+}
+
+/// Whether the game draws on the device web_regain asked for.
+#[wasm_bindgen]
+pub fn web_regained() -> bool {
+    REGAIN.load(std::sync::atomic::Ordering::Acquire) == 2
+}
+
+/// 1: a new device waits for the game; 2: the game has it.
+static REGAIN: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub(crate) fn take_regain() -> bool {
+    REGAIN.compare_exchange(1, 0, std::sync::atomic::Ordering::AcqRel, std::sync::atomic::Ordering::Acquire).is_ok()
+}
+
+pub(crate) fn regained() {
+    REGAIN.store(2, std::sync::atomic::Ordering::Release);
+}
+
 /// What was written since the last call, for the page to keep: [path, bytes or null] pairs.
 #[wasm_bindgen]
 pub fn web_changed() -> js_sys::Array {

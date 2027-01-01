@@ -1,0 +1,10 @@
+name = "InstantAH"
+version = "1.0.0"
+description = "A bid at the auction house shows its result at once. After the add-on InstantAH by atom0s, for Ashita."
+permissions = []
+
+[settings.on]
+type = "bool"
+default = false
+label = "InstantAH"
+help = "No wait of 3 to 5 seconds before the result of a bid."

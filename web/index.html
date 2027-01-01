@@ -56,6 +56,10 @@ body { display: flex; flex-direction: column; }
 #options input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #f3cf7a; }
 #options b { display: block; font-weight: 700; }
 #options small { font-size: 14px; color: #c9d2f0; }
+#options details p, #options details li { font-size: 14px; }
+#options > div > details { margin: 0 8px 6px; }
+#options > div > details > summary { cursor: pointer; color: #f2cf7a; }
+#options ul { margin: 4px 0; padding-left: 20px; color: #c9d2f0; }
 #options button { justify-self: start; margin: 0 8px 4px; font: inherit; padding: 4px 14px; cursor: pointer; }
 @media (max-width: 720px) { #options > div { width: auto; left: 16px; right: 16px; grid-template-columns: 1fr; } }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 23px/1.2 Marcellus, Palatino, serif; color: #eef1fb; text-decoration: none; white-space: nowrap; }

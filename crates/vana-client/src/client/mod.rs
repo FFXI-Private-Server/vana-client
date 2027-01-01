@@ -30,6 +30,8 @@ mod racing;
 mod randname;
 mod record;
 mod regime;
+#[cfg(target_arch = "wasm32")]
+mod relight;
 mod rest;
 mod resttick;
 mod spamfilter;
@@ -8167,6 +8169,8 @@ struct World {
     models_loading: HashSet<String>,
     /// A new zone renderer still uploading (since when).
     zone_uploading: Option<Instant>,
+    /// The zone loads again for a new graphics device (client/relight.rs), not for a zone-in.
+    relit: bool,
     /// Config `party_tp` (retail config 0xae bit 0); /partyinfo asks the App to save it.
     party_tp: bool,
     /// Config `modern_ui`: the modern layer draws the windows it has, the retail ones are left out.
@@ -9550,6 +9554,38 @@ fn forward_from_dir(dir: u8) -> Vec3 {
 }
 
 impl App {
+    /// The window's surface set up on `gpu`, and what draws on it.
+    fn open_gfx(&self, window: Arc<Window>, gpu: Gpu, surface: wgpu::Surface<'static>) -> Option<Gfx> {
+        let size = window.inner_size();
+        let mut config = surface.get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // egui wants a non-sRGB target; the zone shader encodes gamma itself.
+        let wanted = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
+        config.format = wanted.into_iter().find(|f| caps.formats.contains(f)).unwrap_or(caps.formats[0]);
+        log::info!("surface format {:?} (offered {:?})", config.format, caps.formats);
+        config.present_mode = present_mode(&caps, self.frame_limit, &window);
+        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+            config.usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+        surface.configure(&gpu.device, &config);
+        let depth = depth_view(&gpu.device, config.width, config.height);
+        let egui_ctx = app_egui_context();
+        // The device's texture limit (egui assumes 2048; the modern atlases are larger).
+        let egui_state = egui_winit::State::new(
+            egui_ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(gpu.max_texture_2d as usize),
+        );
+        let egui_renderer = egui_wgpu::Renderer::new(&gpu.device, config.format, Default::default());
+        // Zone, posing and mip pipelines are compiled now, off this thread.
+        gpu.warm(&[config.format]);
+        window.request_redraw();
+        Some(Gfx { window, gpu, surface, config, depth, egui_ctx, egui_state, egui_renderer })
+    }
+
     pub fn new(mut cfg: Config, drive: Drive) -> Self {
         // A test drive types its account (never saved over the user's, see login()).
         if let Some((user, _)) = &drive.login {
@@ -10992,6 +11028,7 @@ impl App {
                             models: HashMap::new(),
                             models_loading: HashSet::new(),
                             zone_uploading: None,
+                            relit: false,
                             party_tp: self.cfg.party_tp,
                             modern: self.cfg.modern_ui,
                             condense: self.cfg.modern_condense,
@@ -11943,7 +11980,16 @@ impl App {
                 // FUN_10173c10 builds the new zone's door groups solid (+0xf0 = 1); its doors are seen anew.
                 world.doors = Default::default();
                 let old_zone = world.zone.replace(zone_id);
-                world.lua.raise("zone_change", vec![zone_id.into(), old_zone.into()]);
+                if std::mem::take(&mut world.relit) && old_zone == Some(zone_id) {
+                    // The same zone on a new graphics device: its actors' own effects start again.
+                    world.my_init_done = false;
+                    world.my_aura.init_done = false;
+                    for e in world.entities.values_mut() {
+                        (e.init_done, e.aura.init_done) = (false, false);
+                    }
+                } else {
+                    world.lua.raise("zone_change", vec![zone_id.into(), old_zone.into()]);
+                }
                 world.scene = Some(map_no);
                 world.npc_names = world.index.as_ref().map(|i| npc_names(i, zone_id)).unwrap_or_default();
                 // An NPC that came before the list has the fallback name (retail reads the list before any packet).
@@ -22071,36 +22117,8 @@ impl ApplicationHandler for App {
                 log::warn!("saving the config: {e}");
             }
         }
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .expect("surface unsupported by the adapter");
-        let caps = surface.get_capabilities(&gpu.adapter);
-        // egui wants a non-sRGB target; the zone shader encodes gamma itself.
-        let wanted = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
-        config.format = wanted.into_iter().find(|f| caps.formats.contains(f)).unwrap_or(caps.formats[0]);
-        log::info!("surface format {:?} (offered {:?})", config.format, caps.formats);
-        config.present_mode = present_mode(&caps, self.frame_limit, &window);
-        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
-            config.usage |= wgpu::TextureUsages::COPY_SRC;
-        }
-        surface.configure(&gpu.device, &config);
-        let depth = depth_view(&gpu.device, config.width, config.height);
-        let egui_ctx = app_egui_context();
-        // The device's texture limit (egui assumes 2048; the modern atlases are larger).
-        let egui_state = egui_winit::State::new(
-            egui_ctx.clone(),
-            egui::ViewportId::ROOT,
-            &window,
-            Some(window.scale_factor() as f32),
-            None,
-            Some(gpu.max_texture_2d as usize),
-        );
-        let egui_renderer = egui_wgpu::Renderer::new(&gpu.device, config.format, Default::default());
-        // Zone, posing and mip pipelines are compiled now, off this thread.
-        gpu.warm(&[config.format]);
-        window.request_redraw();
+        self.gfx = Some(self.open_gfx(window, gpu, surface).expect("surface unsupported by the adapter"));
         self.next_frame = Some(Instant::now());
-        self.gfx = Some(Gfx { window, gpu, surface, config, depth, egui_ctx, egui_state, egui_renderer });
     }
 
     /// The raw motion while a look drag holds the pointer locked.
@@ -22189,6 +22207,10 @@ impl ApplicationHandler for App {
                 resize_surface(gfx, now);
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(target_arch = "wasm32")]
+                if crate::web::take_regain() {
+                    self.relight();
+                }
                 self.redraw();
                 if self.ui_drawn
                     && self.cfg.tool("0021") != 0

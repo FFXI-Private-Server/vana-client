@@ -1966,6 +1966,18 @@ impl GameUi {
         }
     }
 
+    /// The graphics device is a new one: everything goes up again as it is drawn.
+    pub fn relight(&mut self) {
+        (self.renderer, self.scene_depth, self.modern_frame) = (None, None, None);
+        self.images.clear();
+        self.pending.clear();
+        self.replaced.clear();
+        self.views.clear();
+        self.stale.clear();
+        self.temp_seen.clear();
+        self.hud_sprites.borrow_mut().clear();
+    }
+
     /// Shows an offscreen target's view as the image `name` from the next render on.
     pub fn view(&mut self, name: &str, view: wgpu::TextureView) {
         self.views.push((name.to_string(), view));

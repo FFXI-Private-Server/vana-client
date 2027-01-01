@@ -1466,6 +1466,28 @@
     },
     {
       "authors": [],
+      "description": "A bid at the auction house shows its result at once. After the add-on InstantAH by atom0s, for Ashita.",
+      "files": [
+        {
+          "path": "init.lua",
+          "sha256": "bc8aba98b35a71c57edefc7f6cc214f200442c94e2c3e8286533f585caf09f45",
+          "size": 257,
+          "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/instant-ah/init.lua"
+        },
+        {
+          "path": "mod.toml",
+          "sha256": "7b1175ec040df920d080736d9c3355a295322de7caf4f6f14405cd57305f851a",
+          "size": 301,
+          "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/instant-ah/mod.toml"
+        }
+      ],
+      "id": "instant-ah",
+      "kind": "lua",
+      "name": "InstantAH",
+      "version": "1.0.0"
+    },
+    {
+      "authors": [],
       "commands": {
         "bags": {
           "forms": [

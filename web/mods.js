@@ -34,6 +34,7 @@ const EVERY = [
     ['loot-tracker', 'Loot Tracker', 'What each kind of monster dropped this session.', on],
     ['gathering-log', 'Gathering Log', 'What you mined, logged, harvested and dug up, and how often it worked.', on],
     ['inventory-hud', 'Inventory', 'Bag space, gil and items you choose: //bags add and the name.', on],
+    ['instant-ah', 'InstantAH', 'A bid at the auction house shows its result at once.', on],
     ['gear-stats', 'Gear Stats', '/gearstats: what your gear adds up to.', on],
   ]],
   ['Chat', [
@@ -60,6 +61,31 @@ const EVERY = [
     ['visual-tweaks', 'Visual Tweaks', 'Brightness, colours and drawn looks. Choose them in its settings.', on],
   ]],
 ];
+
+/** Whose add-ons gave the ideas (docs/extras-as-mods.md), by the author each one's own file names. Ours are new code. */
+const THANKS = {
+  'instant-ah': 'InstantAH by atom0s (Ashita)',
+  minimap: 'minimapmon by atom0s (Ashita)',
+  timers: 'recast by atom0s, Thorny and RZN (Ashita)',
+  'target-info': 'TargetInfo by Arcon (Windower)',
+  dps: 'Scoreboard by Suji (Windower)',
+  'xp-tracker': 'PointWatch by Byrth (Windower)',
+  'equipment-grid': 'EquipViewer by Tako and Rubenator (Windower), equipmon by atom0s (Ashita)',
+  find: 'FindAll by Zohno (Windower)',
+  timestamps: 'Timestamp by Zohno (Windower), timestamp by atom0s (Ashita)',
+  'target-bar': 'EnemyBar by mmckee (Windower)',
+  'target-debuffs': 'Debuffed by Xathe (Windower)',
+  'player-bars': 'XIVBar by Edeon (Windower)',
+  'range-rings': 'DistancePlus by Sammeh (Windower)',
+  'inventory-hud': 'InvTracker and GilTracker by sylandro (Windower)',
+  'battle-text': 'BattleMod by Byrth, SnickySnacks and Kenshi (Windower)',
+  'pet-status': 'PetTP by SnickySnacks (Windower), petinfo by atom0s and Tornac (Ashita)',
+  'roll-helper': 'RollTracker by Balloon (Windower)',
+  'blue-sets': 'AzureSets by Nitrous (Windower)',
+  'automaton-sets': 'AutoControl by Nitrous (Windower)',
+  'quick-commands': 'Shortcuts by Byrth (Windower)',
+  clock: 'Clock by StarHawk (Windower), clock by atom0s (Ashita)',
+};
 
 /** On a computer always on, so not in the menu. mods.py reads this line. */
 const FIXED = ['dialogue-bubbles', 'map-overlay', 'map-notes', 'zone-banner'];
@@ -121,6 +147,11 @@ export function menu() {
   const off = make('button', 'Turn all off', to);
   off.type = 'button';
   off.addEventListener('click', () => { for (const id of [...state.on]) if (all.has(id)) turn(id, false); });
+  const thanks = make('details', '', to);
+  make('summary', 'Credits', thanks);
+  make('p', 'These add-ons are new code for this client, which is built on vana-client by Lenon Kitchens. Many follow the ideas of add-ons that players made for Windower and Ashita over the years. Thank you to their authors, and to the others not named here:', thanks);
+  const names = make('ul', '', thanks);
+  for (const [id, who] of Object.entries(THANKS)) if (all.has(id)) make('li', `${all.get(id)[1]}: after ${who}`, names);
   show();
   document.getElementById('options').hidden = false;
 }

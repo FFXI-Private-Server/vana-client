@@ -24,6 +24,19 @@ if (globalThis.GPUDevice) {
     }, () => {});
     return m;
   };
+  // On graphics the browser took away, a buffer to be filled at once throws where everything else fails quietly, and the
+  // game would stop before it gets new ones (regain): it fills this one for nothing.
+  const buffer = GPUDevice.prototype.createBuffer;
+  GPUDevice.prototype.createBuffer = function (d) {
+    try { return buffer.call(this, d); } catch (e) {
+      if (!d.mappedAtCreation) throw e;
+      report(`buffer of ${d.size}: ${e.message}`);
+      const b = buffer.call(this, { label: d.label, size: d.size, usage: d.usage });
+      b.getMappedRange = (at = 0, size = d.size - at) => new ArrayBuffer(size);
+      b.unmap = () => {};
+      return b;
+    }
+  };
 }
 
 // What went wrong, each once. A phone shows it: nobody can open a console there.
@@ -207,6 +220,46 @@ function fail(t) {
   over = true;
   awake?.release().catch(() => {});
 }
+/** The browser took the graphics away (the computer slept, or the page was out of sight for long): the game gets new ones
+ * and goes on where it was, still connected. Not while the page is out of sight, when they could go again. */
+let regaining = false, lostAgain = '';
+const losses = [];
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const inSight = () => new Promise((ok) => {
+  if (!document.hidden) return ok();
+  const seen = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', seen); ok(); } };
+  document.addEventListener('visibilitychange', seen);
+});
+async function regain(why) {
+  if (over) return;
+  if (regaining) { lostAgain = why; return; }
+  const stopped = (t) => fail(`The graphics stopped. Reload to log in again. If it keeps happening, close other apps and tabs. (${t})`);
+  if (!drawn) return stopped(why);
+  console.warn('the graphics stopped:', why);
+  regaining = true;
+  document.getElementById('wait').hidden = false;
+  say('Getting the picture back…');
+  for (let n = 0, late = 0; ; n++) {
+    lostAgain = '';
+    await inSight();
+    while (losses.length && performance.now() - losses[0] > 300000) losses.shift();
+    if (n === 15 || late === 2 || losses.length === 4) return stopped(why);
+    try {
+      await vana.web_regain();
+      // The game takes them at its next frame, which waits while the page is out of sight.
+      for (let k = 0; k < 100 && !vana.web_regained() && !lostAgain; k++) { await pause(100); await inSight(); }
+      if (vana.web_regained() && !lostAgain) break;
+      if (!lostAgain) late++;
+    } catch (e) { why = e.message || String(e); }
+    if (lostAgain) why = lostAgain;
+    await pause(1000);
+  }
+  losses.push(performance.now());
+  regaining = false;
+  document.getElementById('wait').hidden = true;
+  document.getElementById('game').focus();
+  stayAwake();
+}
 const again = document.getElementById('again');
 again.onclick = () => { over = true; location.reload(); };
 
@@ -248,7 +301,7 @@ if (globalThis.GPUCanvasContext) {
     const device = await ask.call(this, d);
     card = `${this.info?.vendor ?? ''} ${this.info?.architecture ?? ''}`;
     device.addEventListener('uncapturederror', (e) => graphics(e.error.message));
-    device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped. This can happen when the computer goes to sleep. Reload to log in again. If it keeps happening, close other apps and tabs. (${i.message || 'no reason given'})`); });
+    device.lost.then((i) => { if (i.reason !== 'destroyed') regain(i.message || 'no reason given'); });
     return device;
   };
 }
