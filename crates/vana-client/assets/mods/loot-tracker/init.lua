@@ -60,7 +60,7 @@ local function rows()
       drops[who][p.item] = (drops[who][p.item] or 0) + (p.count or 1)
       touch(who)
     end
-    local left = math.max(0, POOL_SECS - (now - pool[key]))
+    local left = math.floor(math.max(0, POOL_SECS - (now - pool[key])))
     out[#out + 1] = { type = "gauge", style = "row", label = item_name(p.item), text = ("%d:%02d"):format(left // 60, left % 60),
       value = left / POOL_SECS, dim = p.lotted or p.passed }
   end

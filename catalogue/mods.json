@@ -1958,13 +1958,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "4b94b98164e6ba2a9c1d72b3dfb0505108c9f092dc654b3506f87b3672a0c274",
-          "size": 3383,
+          "sha256": "d08e15dfdf399fd3e97ea6d1b8a6243f4ee59d6c8220b44925c2ff980de3b06e",
+          "size": 3395,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/loot-tracker/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "d240677b06596dc80ca93427c8af97e156391f5971692ac6c26778fa39efe61f",
+          "sha256": "707e37b37b90ad08d2222a0d8552d1da423879a4c34bcdb976f77df0983b32fd",
           "size": 556,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/loot-tracker/mod.toml"
         }
@@ -1972,7 +1972,7 @@
       "id": "loot-tracker",
       "kind": "lua",
       "name": "Loot Tracker",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [],

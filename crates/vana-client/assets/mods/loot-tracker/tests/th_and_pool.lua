@@ -11,7 +11,8 @@ game = { target = function() return mob end, entity = function(id) return id == 
   treasure = function() return { { slot = 0, item = 4358, count = 1, dropper = 77 } } end }
 res = { item = function() return { name = "Hare Meat" } end }
 ui = { window = function(_, s) shown = s.elements end, open = function() end, close = function() end }
-os.clock = function() return 100 end
+local now = 100.25
+os.clock = function() return now end
 load(TEST.source("init.lua"), "@init.lua")()
 H.action({ targets = { { id = 77, results = { { proc = { message = 603, value = 3 } } } } } })
 H.battle_message(5, 77, 6, 0, 0)
@@ -19,3 +20,7 @@ T()
 assert(shown[1].label == "Treasure Hunter: Forest Hare" and shown[1].text == "3", shown[1].text)
 assert(shown[2].label == "Hare Meat" and shown[2].text == "5:00", shown[2].text)
 assert(shown[3].text == "Forest Hare: 1 killed \u{2014} Hare Meat x1", shown[3].text)
+-- A second later, and not a whole one.
+now = 101.5
+T()
+assert(shown[2].text == "4:58", shown[2].text)
