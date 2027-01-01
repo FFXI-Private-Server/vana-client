@@ -4,6 +4,8 @@ import init, * as vana from './pkg/vana_client.js';
 import { begin, choose, fill, firstLook, phone, touch } from './touch.js';
 import * as mods from './mods.js';
 import { keeper } from './kept.js';
+import * as session from './session.js';
+import * as login from './login.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
@@ -385,8 +387,8 @@ async function start() {
   const db = await restore();
   await mods.give(vana).catch((e) => console.warn('no mods:', e));
   const save = (last) => { keep(db); kept?.follow(last).catch((e) => console.warn(e)); };
-  setInterval(() => { save(false); mods.follow(); }, 2000);
-  addEventListener('pagehide', () => save(true));
+  setInterval(() => { save(false); mods.follow(); session.follow(vana.web_who(), vana.web_playing()); }, 2000);
+  addEventListener('pagehide', (e) => { save(true); if (!e.persisted) session.follow(vana.web_who(), false, true); });
   // The server has been silent for a minute (client/lost.rs): the page starts over, with its Play button. Not before it
   // can be loaded again, when it is the player's own internet that is gone.
   globalThis.vanaLost = async () => {
@@ -410,6 +412,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   const look = firstLook();
   if (look) vana.web_phone(look, screen.width, screen.height);
+  if (phone) login.start(vana);
   await vana.web_start(base, list, SERVER);
   // The address says a game is on, so the site's statistics can count play apart from visits to this page.
   const here = new URL(location.href);

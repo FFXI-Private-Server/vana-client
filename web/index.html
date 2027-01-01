@@ -119,6 +119,30 @@ footer a { color: #a9b3d6; }
 #pad.off .left, #pad.off .right, #pad.typing .left, #pad.typing .right { display: none; }
 #type { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 #turn { display: none; }
+/* A phone's log-in form (login.js): everything else waits. */
+#login { position: absolute; inset: 0; z-index: 4; overflow: auto; display: grid; align-content: start; justify-items: center; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) 18px max(18px, env(safe-area-inset-left)); background: linear-gradient(#1a2a66, #0b1330 70%); }
+#login[hidden] { display: none; }
+#login > div { width: 100%; max-width: 46rem; display: grid; gap: 14px; }
+#login h1 { margin: 0; font: 28px/1.2 Marcellus, Palatino, serif; color: #ffe4a0; }
+#login .two { display: grid; gap: 14px; }
+#login label { display: grid; gap: 4px; font-size: 18px; }
+#login input:not([type=checkbox]) { width: 100%; height: 54px; padding: 0 14px; font: 20px system-ui, sans-serif; color: #fff; background: #060b1f; border: 1.5px solid #c9d2f0; border-radius: 8px; }
+#login input:focus { outline: 3px solid #f3cf7a; }
+#login .pass { position: relative; }
+#login .pass input { padding-right: 78px; }
+#login button { font: inherit; cursor: pointer; }
+#eye { position: absolute; right: 4px; bottom: 5px; height: 44px; width: 68px; color: #ffe4a0; background: none; border: 0; }
+#login .check { display: flex; gap: 12px; align-items: center; min-height: 40px; }
+#login .check input { width: 26px; height: 26px; accent-color: #f3cf7a; }
+#login [type=submit] { height: 58px; font-size: 21px; font-weight: 700; border: 0; border-radius: 8px; background: #f3cf7a; color: #1c1605; }
+#login [type=submit]:disabled { opacity: .7; }
+#login [role=alert] { margin: 0; color: #ffc9b8; font-size: 18px; overflow-wrap: anywhere; }
+#login [role=alert]:empty { display: none; }
+#login summary { min-height: 40px; display: flex; align-items: center; color: #ffe4a0; cursor: pointer; }
+#login .links { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+#login .links > * { min-height: 40px; display: flex; align-items: center; padding: 0; color: #ffe4a0; background: none; border: 0; text-decoration: underline; }
+@media (orientation: landscape) { #login h1 { font-size: 21px; } #login > div, #login .two { gap: 8px 14px; } #login .two { grid-template-columns: 1fr 1fr; } }
+.logging #pad, .phone.logging .playing #turn { display: none; }
 #report { position: absolute; z-index: 5; inset: 44px 12px auto; max-height: calc(100% - 56px); overflow: auto; padding: 10px 12px; background: #0b1330f2; border: 1px solid #f3cf7a; border-radius: 6px; font-size: 14px; }
 #report[hidden] { display: none; }
 #report pre { margin: 8px 0 0; font: 11px/1.35 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
@@ -178,6 +202,18 @@ footer a { color: #a9b3d6; }
 <input id="type" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" aria-label="Type in the game" tabindex="-1">
 </div>
 <div id="report" hidden><b>Something went wrong on this phone. Please send us a picture of this:</b><button type="button" onclick="this.parentNode.hidden = true">Close</button><pre></pre></div>
+<form id="login" hidden autocomplete="on"><div>
+<h1>Log in to VanaOnline</h1>
+<p role="alert"></p>
+<div class="two">
+<label>Username <input name="account" type="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="16" enterkeyhint="next"></label>
+<label class="pass">Password <input name="password" type="password" autocomplete="current-password" maxlength="32" enterkeyhint="go"><button type="button" id="eye" aria-label="Show or hide the password">Show</button></label>
+</div>
+<label class="check"><input name="remember" type="checkbox"> Remember my password on this phone</label>
+<button type="submit">Log in</button>
+<details><summary>I use an authenticator app</summary><label>One-time code <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label></details>
+<p class="links"><a href="/signup" target="_blank" rel="noopener">Create an account</a><a href="/forgot" target="_blank" rel="noopener">Forgot password</a><button type="button" id="own">Use the game’s own login screen</button></p>
+</div></form>
 <p id="turn">Turn your phone sideways to play.</p>
 <div id="wait">
 <h1>Play now without installing</h1>

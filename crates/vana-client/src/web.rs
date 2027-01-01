@@ -73,6 +73,55 @@ pub fn web_who() -> String {
     WHO.lock().map(|w| w.clone()).unwrap_or_default()
 }
 
+/// Whether the character web_who names is still in the game: the page ends its website login with it.
+#[wasm_bindgen]
+pub fn web_playing() -> bool {
+    PLAYING.load(std::sync::atomic::Ordering::Acquire)
+}
+
+static PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn left() {
+    PLAYING.store(false, std::sync::atomic::Ordering::Release);
+}
+
+/// The page has a log-in form of its own over the game's (phones: real fields, which bring up the keyboard and the
+/// saved passwords). The game then tells it where the log-in is instead of showing its errors itself.
+#[wasm_bindgen]
+pub fn web_form(on: bool) {
+    *FORM.lock().unwrap() = on.then(Form::default);
+}
+
+/// None when the log-in screen is not up, else JSON: { busy, error, name, remember, saved }.
+#[wasm_bindgen]
+pub fn web_login_screen() -> Option<String> {
+    FORM.lock().unwrap().as_ref().and_then(|f| f.screen.clone())
+}
+
+/// The form was sent. An empty password is the remembered one.
+#[wasm_bindgen]
+pub fn web_login(name: String, password: String, code: String, remember: bool) {
+    if let Some(f) = FORM.lock().unwrap().as_mut() {
+        f.sent = Some(Login { name, password, code, remember });
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Form {
+    pub screen: Option<String>,
+    pub sent: Option<Login>,
+    pub error: String,
+}
+
+pub(crate) struct Login {
+    pub name: String,
+    pub password: String,
+    pub code: String,
+    pub remember: bool,
+}
+
+pub(crate) static FORM: std::sync::Mutex<Option<Form>> = std::sync::Mutex::new(None);
+
 static WHO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 
 pub(crate) fn chosen(account: u32, code: &[u8; 16], character: u32, dir: &std::path::Path) {
@@ -80,6 +129,7 @@ pub(crate) fn chosen(account: u32, code: &[u8; 16], character: u32, dir: &std::p
     if let Ok(mut w) = WHO.lock() {
         *w = format!("{account}\n{code}\n{character}\n{}", dir.display());
     }
+    PLAYING.store(true, std::sync::atomic::Ordering::Release);
 }
 
 /// The character's files came from the server: the game reads them again before it writes any.

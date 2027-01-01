@@ -50,13 +50,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         import urllib.error, urllib.request
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         try:
-            a = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:3100" + self.path, body, {"Content-Type": "application/json"}))
+            a = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:3100" + self.path, body, {"Content-Type": "application/json", "X-Forwarded-Host": self.headers["Host"], "X-Forwarded-For": os.environ.get("PLAYER_IP", "127.0.0.1"), **{k: self.headers[k] for k in ("Origin", "Cookie") if self.headers[k]}}))
         except urllib.error.HTTPError as e:
             a = e
         b = a.read()
         self.send_response(a.status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b)))
+        for c in a.headers.get_all("Set-Cookie") or []:
+            self.send_header("Set-Cookie", c)
         self.end_headers()
         self.wfile.write(b)
 

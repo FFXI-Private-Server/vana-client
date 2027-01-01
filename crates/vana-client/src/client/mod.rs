@@ -10101,6 +10101,53 @@ impl App {
         }
     }
 
+    /// The page's own log-in form (crate::web::web_form): takes what it sent and tells it where the log-in is.
+    #[cfg(target_arch = "wasm32")]
+    fn page_form(&mut self) {
+        let Some((sent, mut error)) =
+            crate::web::FORM.lock().unwrap().as_mut().map(|f| (f.sent.take(), std::mem::take(&mut f.error)))
+        else {
+            return;
+        };
+        let mut screen = None;
+        if let Phase::Login { password, .. } = &self.phase
+            && self.game_ui.is_some()
+        {
+            let saved = password.clone();
+            if let Some(l) = sent.filter(|_| !self.busy && self.netwait.is_none()) {
+                let password = if l.password.is_empty() { saved.clone() } else { l.password };
+                self.cfg.username = l.name;
+                self.cfg.remember_password = l.remember;
+                // Remembered from the game's own field once the log-in worked.
+                if let Phase::Login { password: field, .. } = &mut self.phase {
+                    field.clone_from(&password);
+                }
+                (self.login_error, error) = (None, String::new());
+                self.status.clear();
+                self.login(password, l.code, false);
+                if !self.busy && self.netwait.is_none() {
+                    error = std::mem::take(&mut self.status);
+                }
+            }
+            if let Some(e) = self.login_error.take() {
+                error = e;
+            }
+            screen = Some(
+                serde_json::json!({
+                    "busy": self.busy || self.netwait.is_some(),
+                    "error": error,
+                    "name": self.cfg.username,
+                    "remember": self.cfg.remember_password,
+                    "saved": !saved.is_empty(),
+                })
+                .to_string(),
+            );
+        }
+        if let Some(f) = crate::web::FORM.lock().unwrap().as_mut() {
+            (f.screen, f.error) = (screen, error);
+        }
+    }
+
     fn back_to_login(&mut self, error: bool) {
         if let Phase::World(w) = &mut self.phase {
             // The world's effect voices go with it; dropped unsent, the loops played on in the lobby.
@@ -10125,6 +10172,8 @@ impl App {
             }
         }
         self.phase = Phase::login(&self.cfg);
+        #[cfg(target_arch = "wasm32")]
+        crate::web::left();
         self.lobby_fade = LobbyFade::default();
         (self.backdrop, self.lobby_popup, self.leave_lobby, self.rename_refused) = (None, None, false, None);
         self.close_asked = false;
@@ -22234,7 +22283,10 @@ impl ApplicationHandler for App {
                     self.relight();
                 }
                 #[cfg(target_arch = "wasm32")]
-                self.end_if_lost();
+                {
+                    self.end_if_lost();
+                    self.page_form();
+                }
                 self.redraw();
                 if self.ui_drawn
                     && self.cfg.tool("0021") != 0

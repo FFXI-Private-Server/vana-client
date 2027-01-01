@@ -46,7 +46,8 @@ export async function fill(asked = false) {
   if (!phone && !asked) return;
   try {
     await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
-    await screen.orientation.lock('landscape');
+    // Not while the log-in form is up (login.js), which locks it afterwards.
+    if (asked) await screen.orientation.lock('landscape');
   } catch {}
 }
 
