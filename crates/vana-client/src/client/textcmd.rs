@@ -316,13 +316,25 @@ fn cut(s: &mut String) {
 }
 
 /// FUN_10077c30: a name of 3..15 ASCII letters becomes Xxxx; anything else stays as typed (None).
+/// Ours: the server's AI players are called "[AI]Bert".
 pub(super) fn name_case(s: &str) -> Option<String> {
+    if let Some(rest) = after_ai_tag(s) {
+        return (s.len() <= 15 && !rest.starts_with('['))
+            .then(|| name_case(rest))
+            .flatten()
+            .map(|n| format!("[AI]{n}"));
+    }
     if !(3..=15).contains(&s.len()) || !s.bytes().all(|b| b.is_ascii_alphabetic()) {
         return None;
     }
     let mut out = s.to_ascii_lowercase();
     out[..1].make_ascii_uppercase();
     Some(out)
+}
+
+/// What follows the "[AI]" of an AI player's name.
+pub(super) fn after_ai_tag(s: &str) -> Option<&str> {
+    s.get(..4).filter(|t| t.eq_ignore_ascii_case("[AI]")).map(|_| &s[4..])
 }
 
 /// FUN_10079a00: decimal, "0x" / "$" hex, "%" binary.
@@ -684,7 +696,7 @@ pub(super) fn run_unfiltered(w: &mut World, line: &str, mode: Mode) {
         return;
     }
     // A line without a command goes to the chat mode (/chatmode).
-    let line = if line.starts_with('/') { line.to_string() } else { format!("{}{line}", w.chat_prefix) };
+    let line = if line.starts_with('/') { line.to_string() } else { format!("{}{line}", super::talk::prefix(w, line)) };
     let first = line.split([' ', '\t']).next().unwrap_or("");
     // Ours (Extras, not retail): /timers [in | out] slides the timers window's drawer; alone it toggles.
     if first.eq_ignore_ascii_case("/timers") && w.lua.has_timers() {
@@ -710,6 +722,16 @@ pub(super) fn run_unfiltered(w: &mut World, line: &str, mode: Mode) {
     // Ours (not retail; the modern layout editor): /uiedit turns it on or off.
     if first.eq_ignore_ascii_case("/uiedit") && w.modern {
         w.ui_edit = !w.ui_edit;
+        return;
+    }
+    // In the classic UI windows are dragged without an editor; `reset` puts them back.
+    if first.eq_ignore_ascii_case("/uiedit") {
+        if line.split_whitespace().nth(1).is_some_and(|a| a.eq_ignore_ascii_case("reset")) {
+            w.lua.moves.reset();
+            w.chat.push("The add-on windows are back in their places.");
+        } else {
+            w.chat.push("Drag an add-on's window with the left mouse button. /uiedit reset puts them all back.");
+        }
         return;
     }
     // Ours (not retail; the modern UI's mode presets): /uimodes opens or closes their editor.
@@ -2031,7 +2053,7 @@ fn chat(w: &mut World, cid: u16, msg: &str) -> Done {
             id::UNITY => Some(0xb),
             _ => None,
         };
-        if let Some(m) = stick.filter(|&m| w.modern && w.chat_mode != m) {
+        if let Some(m) = stick.filter(|&m| w.modern && w.chat_mode != m && super::talk::sticks(w, m, msg)) {
             set_chat_mode(w, m, None);
         }
     }
@@ -2039,7 +2061,7 @@ fn chat(w: &mut World, cid: u16, msg: &str) -> Done {
 }
 
 /// FUN_101adc30: the chat mode's line prefix (1 custom is kept as typed; 4 tell takes the name).
-fn mode_prefix(mode: u8) -> &'static str {
+pub(super) fn mode_prefix(mode: u8) -> &'static str {
     match mode {
         3 => "/shout ",
         5 => "/party ",
@@ -3242,6 +3264,15 @@ fn bstpet(w: &mut World, args: &[String], mode: Mode) -> Done {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_ai_players() {
+        assert_eq!(super::name_case("bERT").as_deref(), Some("Bert"));
+        assert_eq!(super::name_case("[ai]bERT").as_deref(), Some("[AI]Bert"));
+        for bad in ["[AI]", "[AI]B1rt", "[AI]Abcdefghijkl", "[XX]Bert", "Be[rt", "[AI][AI]Bert", "\u{e9}\u{e9}\u{e9}"] {
+            assert_eq!(super::name_case(bad), None, "{bad}");
+        }
+    }
 
     #[test]
     fn quoted_tokens() {

@@ -1038,6 +1038,7 @@ pub(super) fn draw(gu: &mut super::super::game_ui::GameUi, w: &World, top: bool)
     if k.0 <= 0.0 || k.1 <= 0.0 {
         return;
     }
+    let moved = if w.modern { Default::default() } else { host.hud_offsets() };
     let mut rects = Vec::new();
     // Panels are the modern UI's: in the classic UI anchored elements wait.
     let panels = if w.modern { info.borrow().native_rects.clone() } else { Default::default() };
@@ -1046,6 +1047,9 @@ pub(super) fn draw(gu: &mut super::super::game_ui::GameUi, w: &World, top: bool)
         // Its HUD window's opacity, over everything it draws.
         let o = host.window_opacity(&w.window_opacity, &format!("hud:{mod_id}:{}", e.window));
         gu.opacity((o < 1.0).then_some(o));
+        // A mod's bars the player dragged (client/moves.rs).
+        let (mx, my) = moved.get(&mod_id).copied().unwrap_or_default();
+        let (px, py) = (px + mx / k.0, py + my / k.1);
         let (x, y) = (px * k.0, py * k.1);
         let r = match &e.kind {
             Kind::Text { text, size, colour, bg, align, pad, font, outline, outline_w, shadow } => {
@@ -1194,7 +1198,9 @@ pub(super) fn draw(gu: &mut super::super::game_ui::GameUi, w: &World, top: bool)
     if top {
         return;
     }
-    info.borrow_mut().hud_rects = rects;
+    let mut f = info.borrow_mut();
+    (f.hud_rects, f.hud_moved) = (rects, moved);
+    drop(f);
     // The classic UI's tooltip (the modern UI's is the kit's, modern/mod.rs), once the pointer rests a moment.
     if !w.modern
         && let Some((title, text, _, secs)) = tip(host)

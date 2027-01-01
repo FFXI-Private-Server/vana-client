@@ -108,16 +108,19 @@ pub fn draw_panel(gu: &mut GameUi, r: &View, p: &Place, slide: f32, sw: f32) -> 
     if rows == 0 {
         return None;
     }
-    let h = 2.0 * PAD + HEAD_H + ROW_H * rows as f32;
+    let mut h = 2.0 * PAD + HEAD_H + ROW_H * rows as f32;
     let (mut x, mut y) = (p.x, if p.dock == Dock::Right { p.y - h } else { p.y });
     let e = 1.0 - ease(slide.clamp(0.0, 1.0));
     match p.dock {
         Dock::Left => x -= (x + WIDTH - SLIVER) * e,
         Dock::Right => x += (sw - SLIVER - x) * e,
         Dock::Top => y -= (y + h - (TOP_EDGE + SLIVER)) * e,
+        Dock::Free => (h, y) = super::timers::free_fold(p, h, slide),
     }
     if p.dock == Dock::Top {
         gu.clip(Some([0.0, TOP_EDGE, sw, 1.0e5]));
+    } else if p.dock == Dock::Free && slide < 1.0 {
+        gu.clip(Some([x, y, WIDTH, h]));
     }
     gu.frame(x, y, WIDTH, h);
     let inward = slide < 0.5;
@@ -133,19 +136,25 @@ pub fn draw_panel(gu: &mut GameUi, r: &View, p: &Place, slide: f32, sw: f32) -> 
             gu.sprite_affine("menu    frames", 25, x + WIDTH - 18.0 + dx, ay + dy, m, N);
             true
         }
+        Dock::Free => {
+            let (m, dx, dy) =
+                if inward { ([0.0, 1.0, -1.0, 0.0], 0.0, 18.0) } else { ([0.0, -1.0, 1.0, 0.0], 9.0, 0.0) };
+            gu.sprite_affine("menu    frames", 25, x + WIDTH - 18.0 + dx, y + 4.0 + dy, m, N);
+            true
+        }
     };
     let drawer = match p.dock {
         Dock::Left => [x + WIDTH - SLIVER, y, SLIVER, h.min(48.0)],
         Dock::Right => [x, y, SLIVER, h.min(48.0)],
         Dock::Top if inward => [x, y + h - SLIVER, WIDTH, SLIVER],
-        Dock::Top => [x + WIDTH - 24.0, y, 24.0, 24.0],
+        Dock::Top | Dock::Free => [x + WIDTH - 24.0, y, 24.0, 24.0],
     };
     let rect = if p.dock == Dock::Top && y < TOP_EDGE {
         [x, TOP_EDGE, WIDTH, (y + h - TOP_EDGE).max(0.0)]
     } else {
         [x, y, WIDTH, h]
     };
-    if slide <= 0.0 {
+    if slide <= 0.0 && p.dock != Dock::Free {
         gu.clip(None);
         return Some((rect, drawer));
     }
@@ -179,7 +188,7 @@ pub fn draw_panel(gu: &mut GameUi, r: &View, p: &Place, slide: f32, sw: f32) -> 
 }
 
 /// Each frame from the HUD after the Timers' prepare: hidden in events, under the map, and with nothing to show.
-pub fn prepare(_gu: &GameUi, w: &mut World, base: Place) {
+pub fn prepare(w: &mut World, base: Place, sw: f32, sh: f32) {
     let now = Instant::now();
     let dt = w.regime.last.map_or(0.0, |l| now.duration_since(l).as_secs_f32());
     w.regime.last = Some(now);
@@ -194,8 +203,10 @@ pub fn prepare(_gu: &GameUi, w: &mut World, base: Place) {
     if r.rows.is_empty() {
         return;
     }
-    let timers = w.timers.rect();
-    w.regime.frame = Some((r, place_by(base, timers)));
+    let timers = w.timers.rect().filter(|_| !w.lua.moves.places.contains_key(super::moves::TIMERS));
+    let place =
+        super::timers::free_place(w, super::moves::REGIME, WIDTH, sw, sh).unwrap_or_else(|| place_by(base, timers));
+    w.regime.frame = Some((r, place));
 }
 
 pub fn draw(gu: &mut GameUi, t: &mut Tracker, sw: f32) {

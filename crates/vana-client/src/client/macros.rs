@@ -96,6 +96,13 @@ pub(super) fn write_file(path: &Path, version: u32, payload: &[u8]) {
     }
 }
 
+/// The file written only when it holds something else.
+fn write_changed(path: &Path, version: u32, payload: &[u8]) {
+    if read_file(path, version).as_deref() != Some(payload) {
+        write_file(path, version, payload);
+    }
+}
+
 /// FUN_101a2a10: "Book%02d" (group 10 0x6c), the names every book has before the ttl files are read.
 fn default_name(b: usize) -> [u8; 16] {
     let mut t = [0u8; 16];
@@ -221,6 +228,11 @@ pub struct Imported {
     pub backup: Option<PathBuf>,
 }
 
+/// FUN_101c3d00: `<game>/USER/<content id, lowercase hex>`.
+pub fn folder(game: &Path, content_id: u32) -> PathBuf {
+    game.join("USER").join(format!("{content_id:x}"))
+}
+
 pub struct Macros {
     dir: PathBuf,
     /// mix.dat (version 2) and aix.dat (version 4): the magic and ability list orders.
@@ -246,12 +258,23 @@ pub struct Macros {
     clip: Option<Macro>,
     pub set_copied: bool,
     book_copied: Option<[u8; 16]>,
+    /// The last `autosave`.
+    saved_at: Option<Instant>,
 }
 
 impl Macros {
-    /// FUN_101c3d00: `<game>/USER/<content id, lowercase hex>`; everything is read at field entry.
+    /// Everything is read at field entry.
     pub fn load(game: &Path, content_id: u32, group9: Box<dyn Fn(usize) -> Option<String>>) -> Self {
-        let dir = game.join("USER").join(format!("{content_id:x}"));
+        Self::read(folder(game, content_id), group9)
+    }
+
+    /// The files again, over what is in memory: other ones took their place.
+    pub fn reread(&mut self) {
+        let group9 = std::mem::replace(&mut self.group9, Box::new(|_| None));
+        *self = Self::read(self.dir.clone(), group9);
+    }
+
+    fn read(dir: PathBuf, group9: Box<dyn Fn(usize) -> Option<String>>) -> Self {
         let (mix, aix) =
             (Order::load(&dir.join("mix.dat"), 2, 0x400, 0x400), Order::load(&dir.join("aix.dat"), 4, 0xb00, 0x700));
         let moix = read_file(&dir.join("moix.dat"), 1)
@@ -278,6 +301,7 @@ impl Macros {
             clip: None,
             set_copied: false,
             book_copied: None,
+            saved_at: None,
         };
         for (k, name) in ["mcr.ttl", "mcr_2.ttl"].iter().enumerate() {
             if let Some(p) = read_file(&m.dir.join(name), 1).filter(|p| p.len() == 0x140) {
@@ -352,21 +376,38 @@ impl Macros {
         for m in &self.recs {
             m.write(&mut p);
         }
-        write_file(&self.set_path(), 1, &p);
+        write_changed(&self.set_path(), 1, &p);
     }
 
     /// FUN_101ab7d0: leaving the field writes mcr.sys, both title files, the current set and the list orders (mix.dat
     /// is skipped in Monstrosity, `mon`).
     pub fn save(&self, mon: bool) {
         if !mon {
-            write_file(&self.dir.join("mix.dat"), 2, &self.mix.payload());
+            write_changed(&self.dir.join("mix.dat"), 2, &self.mix.payload());
         }
-        write_file(&self.dir.join("aix.dat"), 4, &self.aix.payload());
-        write_file(&self.dir.join("moix.dat"), 1, &self.moix.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
-        write_file(&self.dir.join("eix.dat"), 1, &self.eix.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>());
-        write_file(&self.dir.join("mcr.sys"), 1, &((self.book * 20 + 2 * self.set) as u32).to_le_bytes());
+        write_changed(&self.dir.join("aix.dat"), 4, &self.aix.payload());
+        write_changed(
+            &self.dir.join("moix.dat"),
+            1,
+            &self.moix.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+        );
+        write_changed(
+            &self.dir.join("eix.dat"),
+            1,
+            &self.eix.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+        );
+        write_changed(&self.dir.join("mcr.sys"), 1, &((self.book * 20 + 2 * self.set) as u32).to_le_bytes());
         self.save_titles();
         self.save_set();
+    }
+
+    /// In a browser the page can go at any moment (a closed tab, a reload), without leaving the field: what changed is
+    /// written every two seconds. `mon` as in `save`.
+    pub fn autosave(&mut self, mon: bool) {
+        if self.saved_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(2)) {
+            self.saved_at = Some(Instant::now());
+            self.save(mon);
+        }
     }
 
     /// FUN_101a2890 / FUN_101a2920: switching writes the old set first; out of range wraps once, else the first.
@@ -530,7 +571,7 @@ impl Macros {
     pub fn save_titles(&self) {
         for (k, name) in ["mcr.ttl", "mcr_2.ttl"].iter().enumerate() {
             let p: Vec<u8> = self.titles[k * 20..k * 20 + 20].iter().flatten().copied().collect();
-            write_file(&self.dir.join(name), 1, &p);
+            write_changed(&self.dir.join(name), 1, &p);
         }
     }
 
@@ -740,6 +781,25 @@ mod tests {
         let mut w = again;
         w.switch(80, 10);
         assert_eq!((w.book, w.set), (0, 0));
+        let _ = std::fs::remove_dir_all(&game);
+    }
+
+    /// A macro is in the files without leaving the field or changing the set.
+    #[test]
+    fn autosave_keeps_an_edit() {
+        let game = scratch("t9");
+        let mut m = Macros::load(&game, 9, Box::new(|_| None));
+        assert!(m.set_title(2, b"Heal") && m.set_line(2, 0, b"/ma \"Cure\" <t>"));
+        m.autosave(false);
+        let mut again = Macros::load(&game, 9, Box::new(|_| None));
+        m.set_title(2, b"Heal2");
+        m.save(false);
+        again.reread();
+        assert_eq!(again.recs[2].title(), "Heal2");
+        m.set_title(2, b"Heal");
+        m.save(false);
+        again.reread();
+        assert_eq!((again.recs[2].title(), again.recs[2].line(0)), ("Heal".to_string(), &b"/ma \"Cure\" <t>"[..]));
         let _ = std::fs::remove_dir_all(&game);
     }
 

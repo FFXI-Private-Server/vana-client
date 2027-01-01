@@ -21,6 +21,13 @@ pub struct Tracker {
     drawer: Option<[f32; 4]>,
 }
 
+impl Tracker {
+    /// The classic window as last drawn.
+    pub fn rect(&self) -> Option<[f32; 4]> {
+        self.rect
+    }
+}
+
 // ---- The window (classic) ----
 
 /// The window's width (wider than the Timers': skill names) and pitches.
@@ -45,7 +52,7 @@ fn panel_lines(w: &World) -> Option<(Vec<TextLine>, String)> {
 }
 
 /// Each frame from the HUD after the training regime's prepare: hidden in events, under the map, and without lines.
-pub fn prepare(w: &mut World, base: Place) {
+pub fn prepare(w: &mut World, base: Place, sw: f32, sh: f32) {
     let now = Instant::now();
     let dt = w.skillchain.last.map_or(0.0, |l| now.duration_since(l).as_secs_f32());
     w.skillchain.last = Some(now);
@@ -58,7 +65,11 @@ pub fn prepare(w: &mut World, base: Place) {
     }
     let Some((lines, title)) = panel_lines(w) else { return };
     // Under the Timers and the training regime windows (above them on the right).
-    let over = [w.timers.rect(), w.regime.rect()];
+    let moved = &w.lua.moves.places;
+    let over = [
+        w.timers.rect().filter(|_| !moved.contains_key(super::moves::TIMERS)),
+        w.regime.rect().filter(|_| !moved.contains_key(super::moves::REGIME)),
+    ];
     let place = over.iter().flatten().fold(base, |p, r| match p.dock {
         Dock::Right if r[1] - 4.0 < p.y => Place { y: r[1] - 4.0, max_h: (p.max_h - (p.y - r[1] + 4.0)).max(0.0), ..p },
         Dock::Right => p,
@@ -67,6 +78,7 @@ pub fn prepare(w: &mut World, base: Place) {
         }
         _ => p,
     });
+    let place = super::timers::free_place(w, super::moves::SKILLCHAINS, WIDTH, sw, sh).unwrap_or(place);
     w.skillchain.frame = Some((lines, title, place));
 }
 
@@ -101,9 +113,12 @@ pub fn draw_panel(
         Dock::Left => x -= (x + WIDTH - SLIVER) * e,
         Dock::Right => x += (sw - SLIVER - x) * e,
         Dock::Top => y -= (y + h - (TOP_EDGE + SLIVER)) * e,
+        Dock::Free => (h, y) = super::timers::free_fold(p, h, slide),
     }
     if p.dock == Dock::Top {
         gu.clip(Some([0.0, TOP_EDGE, sw, 1.0e5]));
+    } else if p.dock == Dock::Free && slide < 1.0 {
+        gu.clip(Some([x, y, WIDTH, h]));
     }
     gu.frame(x, y, WIDTH, h);
     let inward = slide < 0.5;
@@ -119,19 +134,25 @@ pub fn draw_panel(
             gu.sprite_affine("menu    frames", 25, x + WIDTH - 18.0 + dx, ay + dy, m, N);
             true
         }
+        Dock::Free => {
+            let (m, dx, dy) =
+                if inward { ([0.0, 1.0, -1.0, 0.0], 0.0, 18.0) } else { ([0.0, -1.0, 1.0, 0.0], 9.0, 0.0) };
+            gu.sprite_affine("menu    frames", 25, x + WIDTH - 18.0 + dx, y + 4.0 + dy, m, N);
+            true
+        }
     };
     let drawer = match p.dock {
         Dock::Left => [x + WIDTH - SLIVER, y, SLIVER, h.min(48.0)],
         Dock::Right => [x, y, SLIVER, h.min(48.0)],
         Dock::Top if inward => [x, y + h - SLIVER, WIDTH, SLIVER],
-        Dock::Top => [x + WIDTH - 24.0, y, 24.0, 24.0],
+        Dock::Top | Dock::Free => [x + WIDTH - 24.0, y, 24.0, 24.0],
     };
     let rect = if p.dock == Dock::Top && y < TOP_EDGE {
         [x, TOP_EDGE, WIDTH, (y + h - TOP_EDGE).max(0.0)]
     } else {
         [x, y, WIDTH, h]
     };
-    if slide <= 0.0 {
+    if slide <= 0.0 && p.dock != Dock::Free {
         gu.clip(None);
         return Some((rect, drawer));
     }

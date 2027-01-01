@@ -404,6 +404,20 @@ impl Item {
     }
 }
 
+/// The New Year's Ring, VanaOnline's own item: the game's Jubilee Ring, which nothing gives there.
+const NEW_YEARS_RING: u32 = 27593;
+
+/// The items VanaOnline made its own: the game's files know them under another name.
+fn custom(it: &mut Item) {
+    if it.id == NEW_YEARS_RING {
+        it.name = "New Year's Ring".into();
+        it.article = 0;
+        it.singular = "New Year's ring".into();
+        it.plural = "New Year's rings".into();
+        it.description = "Dec. 31 to Jan. 5: Experience points x2\nCustom item, only on VanaOnline".into();
+    }
+}
+
 /// Item lookup for one language: reads records straight from the files, each file's record size by its length.
 pub struct Items {
     lang: Lang,
@@ -554,7 +568,10 @@ impl Items {
         b.chunks_exact(*size)
             .zip(RANGES[i].0..RANGES[i].1)
             .filter_map(|(r, id)| {
-                let it = parse(r, RANGES[i].2, self.lang, *size == 0x1400);
+                let mut it = parse(r, RANGES[i].2, self.lang, *size == 0x1400);
+                if self.lang == Lang::En {
+                    custom(&mut it);
+                }
                 (it.id == id && id <= 0xffff).then_some((id as u16, it.name))
             })
             .collect()
@@ -570,7 +587,10 @@ impl Items {
     /// The record without taking a slot of the record cache (a mod's reads, our scans over every id).
     pub fn peek(&self, id: u32) -> Option<Item> {
         let (kind, r) = self.record(id)?;
-        let it = parse(&r, kind, self.lang, r.len() == 0x1400);
+        let mut it = parse(&r, kind, self.lang, r.len() == 0x1400);
+        if self.lang == Lang::En {
+            custom(&mut it);
+        }
         (it.id == id).then_some(it)
     }
 
@@ -644,6 +664,16 @@ impl Items {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custom_item_names() {
+        let mut ring = Item { id: NEW_YEARS_RING, name: "Jubilee Ring".into(), level: 1, ..Default::default() };
+        custom(&mut ring);
+        assert_eq!((ring.name.as_str(), ring.level), ("New Year's Ring", 1));
+        let mut other = Item { id: 27591, name: "Orvail Ring".into(), ..Default::default() };
+        custom(&mut other);
+        assert_eq!(other.name, "Orvail Ring");
+    }
 
     /// FUN_1015b5c0: a new id takes the next slot round robin, from slot 1; a held id takes none; names stop at 30
     /// bytes.

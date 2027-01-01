@@ -354,7 +354,7 @@ impl NotesUi {
     }
 
     pub fn title(&self) -> String {
-        format!("What's New in FFXI Online {}", self.saved.to.trim_start_matches('v'))
+        format!("What's New in VanaOnline {}", self.saved.to.trim_start_matches('v'))
     }
 
     pub fn help(&self) -> String {
@@ -563,7 +563,7 @@ fn classic_lines(gu: &GameUi, blocks: &[Block], width: f32) -> Vec<Line> {
         match b {
             Block::Release(v, date) => {
                 blank(&mut out);
-                let t = if date.is_empty() { format!("FFXI Online {v}") } else { format!("FFXI Online {v}  ({date})") };
+                let t = if date.is_empty() { format!("VanaOnline {v}") } else { format!("VanaOnline {v}  ({date})") };
                 out.push(Line { strip: true, ..one(4.0, t, WHITE) });
                 out.push(Line { x: 0.0, bullet: None, cells: Vec::new(), colour: BODY, strip: false });
             }

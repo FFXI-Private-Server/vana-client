@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Play FFXI Online now without installing</title>
-<meta name="description" content="Play Final Fantasy XI on the FFXI Online server in your browser. Nothing to install.">
+<title>Play VanaOnline now without installing</title>
+<meta name="description" content="Play Final Fantasy XI on the VanaOnline server in your browser. Nothing to install.">
 <link rel="icon" href="/favicon.ico">
 <script>
   // Set by play.js once the game runs; a reloaded page is not playing yet.
@@ -46,6 +46,22 @@ body { display: flex; flex-direction: column; }
 @media (max-width: 720px) { .top { position: relative; } .drop { position: static; } .drop div { left: 16px; right: 16px; grid-template-columns: 1fr 1fr; } }
 .drop div a { padding: 5px 10px; border-radius: 4px; white-space: nowrap; }
 .drop div a:hover { background: #ffffff1c; text-decoration: none; }
+#options[hidden] { display: none; }
+#options > div { left: auto; right: -14px; width: min(46rem, 92vw); max-height: min(70vh, 40rem); overflow: auto; gap: 10px; user-select: none; }
+#options p { margin: 2px 8px; font-size: 15px; color: #c9d2f0; }
+#options fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); align-items: start; border: 0; margin: 0; padding: 0 0 6px; }
+#options legend { padding: 0 8px; color: #f2cf7a; font: 18px/1.4 Marcellus, Palatino, serif; }
+#options label { display: flex; gap: 9px; padding: 5px 8px; border-radius: 4px; cursor: pointer; line-height: 1.25; }
+#options label:hover { background: #ffffff1c; }
+#options input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #f3cf7a; }
+#options b { display: block; font-weight: 700; }
+#options small { font-size: 14px; color: #c9d2f0; }
+#options details p, #options details li { font-size: 14px; }
+#options > div > details { margin: 0 8px 6px; }
+#options > div > details > summary { cursor: pointer; color: #f2cf7a; }
+#options ul { margin: 4px 0; padding-left: 20px; color: #c9d2f0; }
+#options button { justify-self: start; margin: 0 8px 4px; font: inherit; padding: 4px 14px; cursor: pointer; }
+@media (max-width: 720px) { #options > div { width: auto; left: 16px; right: 16px; grid-template-columns: 1fr; } }
 .brand { display: inline-flex; align-items: center; gap: 9px; font: 23px/1.2 Marcellus, Palatino, serif; color: #eef1fb; text-decoration: none; white-space: nowrap; }
 .brand b { font-weight: 400; color: #f2cf7a; }
 .brand svg { width: 32px; height: 32px; }
@@ -72,13 +88,14 @@ footer a { color: #a9b3d6; }
 #wait button { font: inherit; font-weight: 700; padding: 10px 24px; margin: 12px 8px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
 #wait button:hover { background: #ffe09a; }
 #wait a { color: #ffe4a0; }
+#wait #lost { padding: 10px 16px; color: #ffe4a0; border: 1px solid #f3cf7a; border-radius: 5px; }
 #linux { max-width: 44rem; }
 #linux pre { margin: 12px 0; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; background: #060b1f; border: 1px solid #3a4a80; border-radius: 5px; user-select: all; }
 /* Phones (touch.js): the game takes the whole screen; the site's header comes back with the pad's menu button. */
 .phone { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .phone .playing { position: fixed; inset: 0; height: auto; overscroll-behavior: none; }
 .phone:not(.site) .playing .top { display: none; }
-.phone .playing #game { touch-action: none; }
+.playing #game { touch-action: none; }
 #pad { position: absolute; inset: 0; z-index: 2; pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; font: 700 13px/1 "Alegreya Sans", system-ui, sans-serif; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); --s: clamp(38px, 12.5vmin, 58px); }
 #pad[hidden], #pad [hidden] { display: none; }
 #pad button, #stick { pointer-events: auto; touch-action: none; margin: 0; padding: 0; color: #fff; background: #0b133073; border: 1.5px solid #ffffff80; -webkit-tap-highlight-color: transparent; font: inherit; text-shadow: 0 1px 2px #000; }
@@ -99,7 +116,7 @@ footer a { color: #a9b3d6; }
 #pad .row button, #pad .bar button { height: calc(var(--s) * .78); border-radius: 8px; }
 #pad .bar { position: absolute; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
 #pad .bar button { min-width: 46px; padding: 0 9px; height: 32px; }
-#pad.off .left, #pad.off .right, #pad.bare .left, #pad.bare .right, #pad.typing .left, #pad.typing .right { display: none; }
+#pad.off .left, #pad.off .right, #pad.typing .left, #pad.typing .right { display: none; }
 #type { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; pointer-events: none; }
 #turn { display: none; }
 #report { position: absolute; z-index: 5; inset: 44px 12px auto; max-height: calc(100% - 56px); overflow: auto; padding: 10px 12px; background: #0b1330f2; border: 1px solid #f3cf7a; border-radius: 6px; font-size: 14px; }
@@ -112,22 +129,23 @@ footer a { color: #a9b3d6; }
 <body>
 <!-- In new tabs: the game runs in this one. -->
 <header class="top">
-<a target="_blank" rel="noopener" href="/" class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>FFXI <b>Online</b></span></a>
+<a target="_blank" rel="noopener" href="/" class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>Vana<b>Online</b></span></a>
 <nav aria-label="Main"><a target="_blank" rel="noopener" href="/">Home</a><a target="_blank" rel="noopener" href="/news">News</a><a target="_blank" rel="noopener" href="/online">Who’s online</a><details class="drop"><summary>Look up</summary><div><a target="_blank" rel="noopener" href="/items">Items</a><a target="_blank" rel="noopener" href="/wiki/missions">Missions</a><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/monsters">Monsters</a><a target="_blank" rel="noopener" href="/npcs">NPCs</a><a target="_blank" rel="noopener" href="/zones">Zones</a><a target="_blank" rel="noopener" href="/spells">Magic</a><a target="_blank" rel="noopener" href="/summons">Summons</a><a target="_blank" rel="noopener" href="/recipes">Recipes</a></div></details><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/wiki">Wiki</a><a target="_blank" rel="noopener" href="/account">My account</a></nav>
+<details class="drop" id="options" hidden><summary>Options</summary><div></div></details>
 <button type="button" id="full" hidden>Go full screen</button>
 </header>
 <script>
 {
-  // The header's menu closes when something else is clicked or picked, or with Escape, and gives the keys back to the game.
-  const drop = document.querySelector('.drop');
-  const close = () => {
-    drop.open = false;
-    if (document.getElementById('wait')?.hidden) document.getElementById('game').focus();
-  };
-  addEventListener('pointerdown', (e) => { if (drop.open && !drop.contains(e.target)) close(); }, true);
-  addEventListener('keydown', (e) => { if (drop.open && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, true);
-  drop.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
-  drop.addEventListener('toggle', () => { if (!drop.open && drop.contains(document.activeElement)) close(); });
+  // The header's menus close when something else is clicked or picked, or with Escape, and give the keys back to the game.
+  const play = () => { if (document.getElementById('wait')?.hidden) document.getElementById('game').focus(); };
+  const drops = [...document.querySelectorAll('.drop')];
+  for (const drop of drops) {
+    const close = () => { drop.open = false; play(); };
+    addEventListener('pointerdown', (e) => { if (drop.open && !drop.contains(e.target)) close(); }, true);
+    addEventListener('keydown', (e) => { if (drop.open && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, true);
+    drop.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
+    drop.addEventListener('toggle', () => { if (!drop.open && drop.contains(document.activeElement)) close(); });
+  }
 
   // Only the game fills the screen, without this header. The game needs Escape itself, so where the browser allows it
   // (Chrome, Edge) a short press goes to the game and holding it leaves full screen. The browser says so on screen.
@@ -138,7 +156,7 @@ footer a { color: #a9b3d6; }
       await document.querySelector('main').requestFullscreen({ navigationUI: 'hide' });
       await navigator.keyboard?.lock?.(['Escape']);
     } catch (e) { console.warn('full screen:', e.message); }
-    close();
+    play();
   });
 }
 </script>
@@ -164,9 +182,10 @@ footer a { color: #a9b3d6; }
 <div id="wait">
 <h1>Play now without installing</h1>
 <div id="ask">
+<p id="lost" role="status" hidden>You were disconnected from the server. Press Play now to log in again.</p>
 <p>Log in with your game account, or <a href="/signup">create one</a> first.</p>
-<p>The web client is still new, and the <a href="/download#download">installed game</a> runs faster.</p>
-<p><button id="go" autofocus onclick="this.dataset.early = 1; this.textContent = 'Loading…'">Play now</button></p>
+<p><button id="go" autofocus onclick="this.dataset.early = 1; this.textContent = 'Loading…'">Play now</button> <button type="button" id="gopad" hidden>Play with on-screen controller</button></p>
+<p id="which" hidden>Pick “Play now” if you have real buttons: a controller, a keyboard or a handheld like the ROG Ally or Steam Deck.</p>
 </div>
 <span id="say" role="status"></span>
 <p><button type="button" id="again" hidden>Reload</button></p>
@@ -182,7 +201,7 @@ google-chrome --enable-features=Vulkan --use-angle=vulkan <span id="here"></span
 </main>
 <footer>
 <div class="foot">
-<p class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>FFXI <b>Online</b></span></p>
+<p class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>Vana<b>Online</b></span></p>
 <nav aria-label="Play"><h2>Play</h2><a href="/signup">Create account</a><a href="/play/">Play now without installing</a><a href="/download">Download the game</a><a href="/wiki/install">Install by hand</a><a href="/wiki">Wiki</a></nav>
 <nav aria-label="Look up"><h2>Look up</h2><a href="/items">Items</a><a href="/monsters">Monsters</a><a href="/zones">Zones</a><a href="/spells">Magic</a><a href="/summons">Summons</a><a href="/recipes">Recipes</a><a href="/auction">Auction house</a></nav>
 <nav aria-label="Community"><h2>Community</h2><a href="https://discord.gg/etBnWAFtwV" target="_blank" rel="noopener">Discord</a><a href="/news">News</a><a href="/status">Server status</a><a href="/wiki/servers">Other private servers</a><a href="mailto:support@ffxi.online">support@ffxi.online</a></nav>

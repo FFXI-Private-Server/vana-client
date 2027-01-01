@@ -5,6 +5,8 @@
 
 -- The wheel's range: map pixels across (the whole map is 512); a notch is a quarter more or less.
 local SPAN_MIN, SPAN_MAX = 48, 512
+-- Party members out of sight.
+local PARTY = 0x6EBEFF
 
 local shown = false
 local heading = ""
@@ -20,10 +22,22 @@ local function dots()
   local span = tonumber(client.option("minimap_span")) or 160
   local reach = span / 2 / m.px_per_unit * 1.5 + 10
   local me = game.player()
-  local out = {}
+  local out, seen = {}, {}
   for _, e in ipairs(game.entities({ distance = reach })) do
     if e.radar and e.id ~= me.id then
       out[#out + 1] = { x = e.pos.x, z = e.pos.z, colour = e.radar, target = e.id == me.target, tip = e.name }
+      seen[e.id] = true
+    end
+  end
+  -- The party on this map, however far: past the minimap's edge they stand on it, in their direction.
+  local half = span / 2 / m.px_per_unit * 0.93
+  for _, p in ipairs(game.party_places and game.party_places() or {}) do
+    if not seen[p.id] then
+      local dx, dz = p.x - me.pos.x, p.z - me.pos.z
+      local far = math.max(math.abs(dx), math.abs(dz)) / half
+      if far > 1 then dx, dz = dx / far, dz / far end
+      out[#out + 1] = { x = me.pos.x + dx, z = me.pos.z + dz, colour = PARTY, target = p.id == me.target,
+        tip = ("%s (%d yalms)"):format(p.name, math.floor(math.sqrt((p.x - me.pos.x) ^ 2 + (p.z - me.pos.z) ^ 2) + 0.5)) }
     end
   end
   return out

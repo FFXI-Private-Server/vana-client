@@ -133,6 +133,8 @@ fn utc_offset() -> i64 {
             };
             return -((tz.Bias + extra) as i64) * 60;
         }
+        #[cfg(target_arch = "wasm32")]
+        return -(js_sys::Date::new_0().get_timezone_offset() * 60.0) as i64;
         #[allow(unreachable_code)]
         let out = std::process::Command::new("date").arg("+%z").output().ok();
         let s = out.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();

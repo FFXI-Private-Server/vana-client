@@ -32,10 +32,109 @@ pub fn draw(p: &mut Panels, w: &mut World) {
     garden_windows(p, w);
     pup_menu(p, w);
     fish_gauge(p, w);
+    map_buttons(p, w);
+    map_note(p, w);
     map_menu(p, w);
     map_markers(p, w);
     map_list(p, w);
     map_scan(p, w);
+}
+
+/// The Map button at the screen's top left, and over the open map what can be done with it (ours).
+fn map_buttons(p: &mut Panels, w: &mut World) {
+    let over = w.map.is_none() && map::overlay_open(w);
+    let open = w.map.is_some() || over;
+    if w.over_note.is_some()
+        || w.map.as_ref().is_some_and(|m| !m.buttons())
+        || (!open && (super::super::event::active(w) || w.cnq.is_some()))
+    {
+        return;
+    }
+    let (m, free) = (p.m, w.confirm.is_none());
+    let labels: &[&str] = match (open, over) {
+        (_, true) => &["Add note here", "Place marker", "Full map", "Close"],
+        (true, _) => &["Add note here", "Place marker", "Close"],
+        _ => &["Map"],
+    };
+    let each = if open { 150.0 } else { 72.0 };
+    let mut got = None;
+    let width = labels.len() as f32 * (each + 8.0) + 16.0;
+    // Under the top bar's place, whether it is up or not, so the button never moves; under the map's grid square too.
+    let (id, top) = if w.map.is_some() { ("mapactions", 116.0) } else { ("mapbuttons", 68.0) };
+    let screen = p.ctx.content_rect();
+    let place =
+        super::Place { x: 16.0 / screen.width().max(1.0), y: top / screen.height().max(1.0), ..Default::default() };
+    p.retail.insert(id.into(), place);
+    p.panel(id, None, width, |ui| {
+        ui.horizontal(|ui| {
+            for (k, label) in labels.iter().enumerate() {
+                if button(ui, m, label, each, false, !free) {
+                    got = Some(k);
+                }
+            }
+        });
+    });
+    match got {
+        Some(0) if open => {
+            if let Some(gu) = p.gu {
+                map::add_note(w, gu.map_regions());
+            }
+        }
+        Some(1) if over => map::overlay_run(w, "//mapoverlay place"),
+        Some(1) => map::place_marker(w),
+        Some(2) if over => {
+            map::button(w);
+            map::toggle(w);
+        }
+        Some(_) => map::button(w),
+        None => {}
+    }
+}
+
+/// The popup that names a note for where we stand (ours): typed on a keyboard, or on the game's own with a controller.
+fn map_note(p: &mut Panels, w: &mut World) {
+    let Some(text) = map::note_text(w).map(str::to_string) else { return };
+    let m = p.m;
+    let screen = p.ctx.content_rect();
+    let width = 470.0;
+    let at = pos2(screen.center().x - width / 2.0, screen.min.y + screen.height() * 0.2);
+    let mut got = None;
+    p.panel_at(
+        "mapnote",
+        Some(Title { icon: None, text: "Add a note here", note: None, name: false }),
+        width,
+        at,
+        |ui| {
+            super::kit::field(
+                ui,
+                m,
+                &text,
+                Some(text.chars().count()),
+                width - 32.0,
+                FontId::proportional(m.theme.ui),
+                None,
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                for (k, label) in ["Save", "Keyboard", "Cancel"].into_iter().enumerate() {
+                    if button(ui, m, label, 112.0, k == 0, false) {
+                        got = Some(k);
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new("Controller: A saves, Select opens the keyboard, B cancels.")
+                    .size(m.theme.small)
+                    .color(m.theme.color("muted")),
+            );
+        },
+    );
+    match got {
+        Some(1) => super::super::swkbd::open(w),
+        Some(k) => map::note_done(w, k == 0),
+        None => {}
+    }
 }
 
 /// The map's menu (map0: Markers, Wide Scan, Change Map) as a column; Wide Scan dim until a scan is possible.
@@ -79,7 +178,12 @@ fn map_markers(p: &mut Panels, w: &mut World) {
     let (mut set_click, mut row_click, mut v2_row) = (None, None, None);
     let follow = v.cursor.is_some_and(|c| m.moved("map markers", c));
     let mut found = small_found(p, w, &[Small::Markers]);
-    p.panel("mapv3", Some(Title { icon: None, text: "Markers", note: None, name: false }), W, |ui| {
+    let note = match () {
+        _ if v.placing => Some("Click the map"),
+        _ if v.naming => Some("Name, then Enter"),
+        _ => None,
+    };
+    p.panel("mapv3", Some(Title { icon: None, text: "Markers", note, name: false }), W, |ui| {
         ui.horizontal(|ui| {
             for (s, &on) in v.sets.iter().enumerate() {
                 let (r, resp) = ui.allocate_exact_size(vec2(36.0, 26.0), Sense::click());

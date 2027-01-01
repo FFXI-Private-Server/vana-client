@@ -944,6 +944,8 @@ pub struct SettingsUi {
     window: [u32; 2],
     /// Drawn where the in-game Config pages are (else centred, over the lobby).
     pub in_game: bool,
+    /// Where the player dragged it in game (client/moves.rs).
+    pub place: Option<[f32; 2]>,
     /// The page (Settings).
     tab: usize,
     /// The cursor's row: 0 the page name (paged pages), then the rows from 1; the column within it.
@@ -1010,6 +1012,7 @@ impl SettingsUi {
             ui_mouse: false,
             window,
             in_game: false,
+            place: None,
             tab: 0,
             row: 0,
             col: 0,
@@ -1593,7 +1596,10 @@ impl SettingsUi {
     }
 
     /// The page's top left.
-    fn origin(&self, gu: &GameUi, sw: f32, sh: f32) -> (f32, f32) {
+    pub fn origin(&self, gu: &GameUi, sw: f32, sh: f32) -> (f32, f32) {
+        if let Some([x, y]) = self.place.filter(|_| self.in_game) {
+            return (x.min(sw - W).max(0.0), y.min(sh - H).max(0.0));
+        }
         if self.in_game
             && let Some(p) = gu.window_xy("menu    conf2win", sw, sh)
         {
@@ -1604,6 +1610,25 @@ impl SettingsUi {
 
     /// The first heading, under the arrows (miss00 starts its rows at y 40).
     const TOP: f32 = 36.0;
+
+    /// Whether the pointer is on the page.
+    pub fn under(&self, gu: &GameUi, p: (f32, f32), sw: f32, sh: f32) -> bool {
+        let (x, y) = self.origin(gu, sw, sh);
+        p.0 >= x && p.1 >= y && p.0 < x + W && p.1 < y + H
+    }
+
+    /// Whether the pointer is on the page off everything that takes a click: a press there moves the page.
+    pub fn grabs(&self, gu: &GameUi, p: (f32, f32), sw: f32, sh: f32) -> bool {
+        let (x, y) = self.origin(gu, sw, sh);
+        let on = |r: &[f32; 4]| p.0 >= x + r[0] && p.1 >= y + r[1] && p.0 < x + r[0] + r[2] && p.1 < y + r[1] + r[3];
+        let top = self.drawn.get().unwrap_or(0);
+        let controls = if self.on_mods() { self.mods_controls(top) } else { self.controls_at(top) };
+        // The scroll bar's column and a file being held are left alone.
+        self.mods_ui.as_ref().is_none_or(|m| m.held.is_none())
+            && on(&[0.0, 0.0, W - if p.1 < y + Self::TOP { 0.0 } else { 24.0 }, H])
+            && !self.arrow_rects().iter().any(on)
+            && !controls.iter().any(|c| on(&c.2))
+    }
 
     /// The page arrows' rects relative to the page (a little larger than the sprites, for the pointer).
     fn arrow_rects(&self) -> [[f32; 4]; 2] {
@@ -1879,6 +1904,8 @@ impl SettingsUi {
         if self.on_mods() {
             let keys = self.catalogue_keys.clone();
             let m = self.mods_ui.get_or_insert_with(|| super::modsui::Mods::open(keys));
+            // A browser's page can't wait: the lists come in with tick.
+            #[cfg(not(target_arch = "wasm32"))]
             m.wait_scan();
             let _ = m.tick(&mut self.s.mods);
         }
@@ -2190,7 +2217,15 @@ impl SettingsUi {
     /// The indexes in `s.mods` of the page's kind, in order.
     fn on_page(&self) -> Vec<usize> {
         let lua = self.lua_page();
-        (0..self.s.mods.len()).filter(|&i| self.lua_names.contains(&self.s.mods[i].name) == lua).collect()
+        #[cfg(target_arch = "wasm32")]
+        let always = crate::web::always();
+        #[cfg(target_arch = "wasm32")]
+        let shown = |name: &String| !always.contains(name);
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown = |_: &String| true;
+        (0..self.s.mods.len())
+            .filter(|&i| self.lua_names.contains(&self.s.mods[i].name) == lua && shown(&self.s.mods[i].name))
+            .collect()
     }
 
     /// Rows below the page name.

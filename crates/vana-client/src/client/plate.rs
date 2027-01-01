@@ -3,6 +3,14 @@
 
 use super::net::{Marks, PlateExtra};
 
+/// Ours: the AI players' badge (no fontshp glyph: the classic UI draws the modern one's picture).
+pub const AI: u8 = 0xb8;
+
+/// An AI player's name without the "[AI]" our server puts before it: the badge says it. Nobody else can have brackets.
+pub fn ai_name(name: &str) -> Option<&str> {
+    name.strip_prefix("[AI]").filter(|n| !n.is_empty())
+}
+
 /// What the glyph chain reads off an actor.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plate {

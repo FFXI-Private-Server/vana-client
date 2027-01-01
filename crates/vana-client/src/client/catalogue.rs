@@ -4,6 +4,7 @@
 //! with the client.
 
 use crate::modpack;
+use crate::paths::OnDisk;
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use std::io::Read;
@@ -240,7 +241,7 @@ fn migrate_flat_cache(list: List) {
     let dir = crate::config::catalogue_dir();
     let flat = dir.join(list.file());
     let standard = dir.join("standard").join(list.file());
-    if flat.is_file() && !standard.is_file() {
+    if flat.file_there() && !standard.file_there() {
         let _ = std::fs::create_dir_all(standard.parent().unwrap_or(Path::new(".")));
         let _ = std::fs::rename(&flat, &standard);
     }
@@ -336,7 +337,7 @@ pub fn root_of(e: &Entry) -> std::path::PathBuf {
 
 pub fn installed_source(root: &Path, id: &str) -> Option<Source> {
     let dir = root.join(id);
-    if !dir.is_dir() {
+    if !dir.dir_there() {
         return None;
     }
     if let Ok(tag) = std::fs::read_to_string(dir.join(MARK_SOURCE)) {
@@ -350,7 +351,7 @@ pub fn installed_source(root: &Path, id: &str) -> Option<Source> {
 
 pub fn installed_server_list_id(root: &Path, id: &str) -> Option<String> {
     let dir = root.join(id);
-    if !dir.is_dir() {
+    if !dir.dir_there() {
         return None;
     }
     std::fs::read_to_string(dir.join(MARK_LIST)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
@@ -387,7 +388,7 @@ pub fn entry_status(e: &Entry, source: Source, server_keys: &[String]) -> Option
 /// The version installed in `root/id`: the catalogue's mark, else its mod.toml's; "" for a folder with neither.
 pub fn installed(root: &Path, id: &str) -> Option<String> {
     let dir = root.join(id);
-    if !dir.is_dir() {
+    if !dir.dir_there() {
         return None;
     }
     if let Ok(v) = std::fs::read_to_string(dir.join(MARK)) {
@@ -441,7 +442,7 @@ fn fetch_files(e: &Entry, work: &Path, progress: &AtomicU32) -> Result<()> {
         }
         progress.store(((k as u64 + 1) * 1000 / n).min(999) as u32, Ordering::Relaxed);
     }
-    if !work.join("mod.toml").is_file() {
+    if !work.join("mod.toml").file_there() {
         bail!("{} has no mod.toml", e.id);
     }
     Ok(())
@@ -450,7 +451,7 @@ fn fetch_files(e: &Entry, work: &Path, progress: &AtomicU32) -> Result<()> {
 /// Server catalogue entries must name the same mod as mod.toml (otherwise grants keyed by manifest id could apply to
 /// the wrong folder).
 fn require_manifest_id(work: &Path, catalogue_id: &str, source: Source) -> Result<()> {
-    if source != Source::Server || !work.join("mod.toml").is_file() {
+    if source != Source::Server || !work.join("mod.toml").file_there() {
         return Ok(());
     }
     let text = std::fs::read_to_string(work.join("mod.toml"))?;

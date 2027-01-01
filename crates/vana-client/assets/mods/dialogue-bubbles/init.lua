@@ -40,9 +40,9 @@ local function frame()
   local ev = settings.get("on") and game.event()
   local t = ev and not ev.menu and ev.text
   if not (t and t.lines and #t.lines > 0) then return hide() end
-  -- Live NPCs only: an object talking (a casket, a ??? point, a door) keeps the game's window alone.
+  -- An object talking (a casket, a ??? point, a door) has no face and no head to point at.
   local speaker = t.actor and game.entity(t.actor)
-  if speaker and not speaker.me and not speaker.walks then return hide() end
+  local object = speaker and not speaker.me and not speaker.walks
   local name, body = split(t.lines)
   local scr = hud.screen()
   local u = scr.ui_scale
@@ -64,7 +64,7 @@ local function frame()
   local text_w = math.max(bb.w, nb and nb.w or 0)
   local name_h = nb and nb.h + 3 * u or 0
   local text_h = name_h + bb.h + 10 * u
-  local e = t.actor and game.entity(t.actor)
+  local e = not object and speaker or nil
   local fh = settings.get("portrait") and e and math.max(80 * u, math.min(112 * u, text_h))
   local fw = fh and math.floor(fh * 0.8)
   local text_x = pad + (fw and fw + 12 * u or 0)

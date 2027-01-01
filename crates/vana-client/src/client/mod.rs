@@ -30,6 +30,8 @@ mod racing;
 mod randname;
 mod record;
 mod regime;
+#[cfg(target_arch = "wasm32")]
+mod relight;
 mod rest;
 mod resttick;
 mod spamfilter;
@@ -80,7 +82,10 @@ mod lamps;
 mod lifts;
 mod listsearch;
 mod logwin;
+#[cfg(any(target_arch = "wasm32", test))]
+mod lost;
 mod map;
+mod mapbtn;
 mod mapmark;
 mod modsui;
 mod myroom;
@@ -99,6 +104,7 @@ mod skillchain;
 mod subarea;
 mod suggest;
 mod swkbd;
+mod talk;
 mod target;
 mod updater;
 mod widescan;
@@ -149,6 +155,7 @@ mod missions;
 mod modupdates;
 mod moogle;
 mod mousecur;
+mod moves;
 mod party;
 mod partymenu;
 mod partyreq;
@@ -369,6 +376,7 @@ fn typing_elsewhere(w: &World) -> bool {
     w.typing
         || w.ctx_menu_open
         || event::input(w).is_some()
+        || w.over_note.is_some()
         || w.map.as_ref().is_some_and(|m| m.typing())
         || post::typing(w)
         || searchmenu::typing(w)
@@ -2526,7 +2534,15 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
                 None => monstrosity::name(e).into(),
             };
             let p = entity_plate(*id, e);
-            let (prefix, icon) = plate::prefix(&p);
+            let (mut prefix, icon) = plate::prefix(&p);
+            let mut name = name;
+            let ai = p.pc && plate::ai_name(&name).is_some();
+            if let Some(short) = plate::ai_name(&name).filter(|_| ai).map(str::to_owned) {
+                if world.modern {
+                    prefix.insert(0, plate::AI);
+                }
+                name = short.into();
+            }
             if world.modern {
                 modern::plates::draw(
                     gu,
@@ -2542,7 +2558,11 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
                     m,
                 );
             } else {
-                gu.name_plate(&prefix, &name, x, y, scale, faded(tint), pulse, faded(icon), plate::stars(&p));
+                let left =
+                    gu.name_plate(&prefix, &name, x, y, scale, faded(tint), pulse, faded(icon), plate::stars(&p));
+                if ai {
+                    modern::plates::ai_badge(gu, left, y, scale, pulse, m);
+                }
             }
         }
     }
@@ -2799,7 +2819,8 @@ fn world_hud(
     let mut answer: Option<bool> = None;
     let mut act: Option<u8> = None;
     // The event input window and the map's marker name entry take every key first.
-    let map_typing = world.map.as_ref().is_some_and(|m| m.typing());
+    map::read_marks(world);
+    let map_typing = world.over_note.is_some() || world.map.as_ref().is_some_and(|m| m.typing());
     let post_typing = post::typing(world);
     let search_typing = searchmenu::typing(world);
     let ls_typing = linkshell::typing(world);
@@ -2901,6 +2922,9 @@ fn world_hud(
         keys.clear();
     } else if lua_typing {
         lua::window_text(world, &input.events);
+        keys.clear();
+    } else if world.over_note.is_some() {
+        map::overlay_typed(world, &input.events);
         keys.clear();
     } else if map_typing && let Some(m) = world.map.as_mut() {
         m.text_events(&input.events);
@@ -3758,8 +3782,19 @@ fn world_hud(
     if let Some(arg) = world.mission_cmd.take() {
         missions::command(world, gu, arg.as_deref());
     }
+    // A window dragged by an empty part (client/moves.rs) follows the pointer first.
+    if let (false, Some(p)) = (world.modern, input.pointer) {
+        world.lua.moves.drag(p, input.moved, input.down);
+    }
     // Mouse on the settings screen, else the Config windows.
+    if let Some(s) = world.settings.as_mut() {
+        s.place = world.lua.moves.places.get(moves::SETTINGS).copied();
+    }
     if let (Some(s), Some(p)) = (world.settings.as_mut().filter(|_| !world.modern), input.pointer) {
+        // Not under a mod's window drawn over the page (the HUD layer's are under it).
+        if input.pressed && s.grabs(gu, p, sw, sh) && !lua::window_under(&world.lua, p, false) {
+            world.lua.moves.grab(moves::SETTINGS, p, s.origin(gu, sw, sh));
+        }
         s.pointer(gu, p, input.moved, input.clicked, sw, sh);
         if s.hover {
             gu.hover.set(true);
@@ -3770,6 +3805,7 @@ fn world_hud(
     // first, so a pointer gone from the window (or the client) leaves no item showing.
     lua::clear_pointed(world);
     if !world.modern
+        && !world.lua.moves.holding()
         && let Some(p) = input.pointer
         && lua::pointer_classic(
             world,
@@ -4176,14 +4212,14 @@ fn world_hud(
         world.chat.unmark(2, 0);
         world.rem_open_at = None;
     }
-    minimap::prepare(gu, world, sw);
+    minimap::prepare(gu, world, sw, sh);
     // The modern layer draws the Timers, the minimap and the map overlay itself.
     if !world.modern {
         let foot = timers_foot(gu, world, sw, sh);
         timers::prepare(gu, world, sw, sh, foot);
         let base = timers::base_place(gu, world, sw, sh, foot);
-        regime::prepare(gu, world, base);
-        skillchain::prepare(world, base);
+        regime::prepare(world, base, sw, sh);
+        skillchain::prepare(world, base, sw, sh);
     }
     // FUN_100e8b80 (from the name colours, every frame): record 0 is ours, so a solo 0x0DF lands.
     world.party.refresh_self(world.my_id, world.my_index, &world.name, world.pos_zone);
@@ -4378,6 +4414,15 @@ fn world_hud(
     }
     // FUN_101630e0, first in the UI pass: over the plates (the scene's), under every window.
     credits::draw(gu, world, sw, sh);
+    // Ours: the party members' places for the maps of mods (game.party_places), as the map window asks for them.
+    if world.in_scene()
+        && !event::active(world)
+        && world.party.members().skip(1).any(|m| m.away == 0)
+        && world.scan.ask_places()
+    {
+        let body = (world.pos_zone as u32).to_le_bytes().to_vec();
+        let _ = world.net.commands.send(NetCommand::Packet { id: 0x0D2, body });
+    }
     // The Lua mods' HUD elements, over the plates and under every window.
     lua::draw_hud(gu, world);
     if let Some(m) = world.cnq.as_mut() {
@@ -4435,6 +4480,9 @@ fn world_hud(
     }
     if world.lua.hides("target") {
         st.target = None;
+    }
+    if !world.modern {
+        world.map_button = mapbtn::draw(gu, world, sw, sh);
     }
     if !world.lua.hides("timers") {
         timers::draw(gu, &mut world.timers, sw);
@@ -4737,7 +4785,7 @@ fn world_hud(
         gu.frame(x, y, w, 22.0);
         gu.sprite_from("menu    windowps", 37, 1, x, y, 0x8080_8080);
         // The channel tab on the line's top edge, by the line's prefix or the chat mode; the linkshell or Unity after it.
-        let mode = chatctrl::line_mode(&world.chat_input, world.chat_mode);
+        let mode = chatctrl::line_mode(&world.chat_input, talk::mode(world));
         if let Some(k) = chatctrl::tab_sprite(mode) {
             gu.sprite("menu    fep", k, x, y - 12.0, 0x8080_8080);
             match mode {
@@ -5002,6 +5050,12 @@ fn world_hud(
     }
     // The map covers the screen (mapframe takes the mouse), as does cnqframe. Both draw under the mods' HUD layer,
     // so this one keeps the mouse off the world only (not off that layer).
+    if let Some(p) = input.pointer.filter(|_| world.confirm.is_none())
+        && !blockers.iter().any(|b| (b[0]..=b[2]).contains(&p.0) && (b[1]..=b[3]).contains(&p.1))
+        && let Some(m) = world.map.as_mut()
+    {
+        m.mouse(p, input.clicked);
+    }
     let map_at = (world.map.is_some() || world.cnq.is_some()).then(|| {
         blockers.push([0.0, 0.0, sw, sh]);
         blockers.len() - 1
@@ -5504,6 +5558,20 @@ fn world_hud(
         .map(|x| *x.1)
         .collect();
     blockers.extend(mod_hud);
+    // A press on a docked panel, the minimap or a mod's bars, with no window over it, takes it along (client/moves.rs).
+    if !world.modern
+        && input.pressed
+        && !world.lua.moves.holding()
+        && let Some(p) = input.pointer
+        && !world.over_mod_hud.iter().any(|r| moves::inside(r, p))
+        && !lua::window_under(&world.lua, p, true)
+        && let Some((key, at)) = moves::under(world, p, sw)
+    {
+        world.lua.moves.grab(&key, p, at);
+    }
+    if !world.modern {
+        blockers.extend(mapbtn::pointer(world, gu, input.pointer, input.clicked, &blockers));
+    }
     // The Timers window under every other window: its clicks only where none is over it.
     blockers.extend(timers::pointer(world, gu, input.pointer, input.clicked, &blockers));
     blockers.extend(regime::pointer(world, gu, input.pointer, input.clicked, &blockers));
@@ -7816,6 +7884,13 @@ struct World {
     /// The software keyboard (client/swkbd.rs), what it typed for the next frame's input, and whether it comes back
     /// after the zone.
     swkbd: Option<swkbd::Keyboard>,
+    /// The pad word of the last frame, for the map's buttons.
+    pad_before: u64,
+    /// The software keyboard is up, or a button that was down with it still is.
+    pad_wait: bool,
+    /// The note popup over the Map Overlay with its map (zone, sub-key), and that map's markers for the mods.
+    over_note: Option<((u16, u8), map::Note)>,
+    over_marks: Option<((u16, u8), mapmark::MarkFile)>,
     swkbd_out: Vec<egui::Event>,
     /// Keys a mouse button stands for (`middle_release`), for the next frame's input.
     mouse_keys: Vec<egui::Event>,
@@ -8006,6 +8081,9 @@ struct World {
     log2: logwin::LogWin,
     log2_up: bool,
     hud_top: hudtop::HudTop,
+    /// The server's silence, and when it was last looked at (client/lost.rs).
+    #[cfg(target_arch = "wasm32")]
+    silence: (lost::Silence, Option<Instant>),
     /// Who sent us tells, most recent first (Ctrl+R).
     tells: Vec<String>,
     /// Battle message table, names and colours (loaded in the background).
@@ -8096,6 +8174,8 @@ struct World {
     models_loading: HashSet<String>,
     /// A new zone renderer still uploading (since when).
     zone_uploading: Option<Instant>,
+    /// The zone loads again for a new graphics device (client/relight.rs), not for a zone-in.
+    relit: bool,
     /// Config `party_tp` (retail config 0xae bit 0); /partyinfo asks the App to save it.
     party_tp: bool,
     /// Config `modern_ui`: the modern layer draws the windows it has, the retail ones are left out.
@@ -8196,6 +8276,8 @@ struct World {
     /// mode and prefix (+0x10c / +0x88), the current tell name (DAT_1066268c +0x10e) and the sent-tell names (+8, 8 at
     /// most, newest first; retail keeps them in acq.dat, ours for the session).
     chat_mode: u8,
+    /// The character's own default (talk.rs).
+    talk: talk::Kept,
     chat_prev: (u8, String),
     tell_name: Option<String>,
     tell_hist: Vec<String>,
@@ -8717,6 +8799,8 @@ struct World {
     /// an unsaved zoom.
     minimap: Option<map::Overlay>,
     minimap_rect: Option<[f32; 4]>,
+    /// The classic UI's Map button.
+    map_button: mapbtn::MapButton,
     minimap_frame: Option<minimap::Frame>,
     minimap_dock: u32,
     minimap_size: u32,
@@ -9105,6 +9189,8 @@ pub struct App {
     list_wheel: f32,
     mods: winit::keyboard::ModifiersState,
     press_at: Option<(f64, f64)>,
+    /// The left press is on a classic window that can be moved: its drag is the window's, not the camera's.
+    press_win: bool,
     /// When the left button went down, and the right one (where and when): the drag rule (FUN_10125040).
     press_time: Option<Instant>,
     right_press: Option<((f64, f64), Instant)>,
@@ -9473,6 +9559,38 @@ fn forward_from_dir(dir: u8) -> Vec3 {
 }
 
 impl App {
+    /// The window's surface set up on `gpu`, and what draws on it.
+    fn open_gfx(&self, window: Arc<Window>, gpu: Gpu, surface: wgpu::Surface<'static>) -> Option<Gfx> {
+        let size = window.inner_size();
+        let mut config = surface.get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // egui wants a non-sRGB target; the zone shader encodes gamma itself.
+        let wanted = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
+        config.format = wanted.into_iter().find(|f| caps.formats.contains(f)).unwrap_or(caps.formats[0]);
+        log::info!("surface format {:?} (offered {:?})", config.format, caps.formats);
+        config.present_mode = present_mode(&caps, self.frame_limit, &window);
+        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
+            config.usage |= wgpu::TextureUsages::COPY_SRC;
+        }
+        surface.configure(&gpu.device, &config);
+        let depth = depth_view(&gpu.device, config.width, config.height);
+        let egui_ctx = app_egui_context();
+        // The device's texture limit (egui assumes 2048; the modern atlases are larger).
+        let egui_state = egui_winit::State::new(
+            egui_ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            None,
+            Some(gpu.max_texture_2d as usize),
+        );
+        let egui_renderer = egui_wgpu::Renderer::new(&gpu.device, config.format, Default::default());
+        // Zone, posing and mip pipelines are compiled now, off this thread.
+        gpu.warm(&[config.format]);
+        window.request_redraw();
+        Some(Gfx { window, gpu, surface, config, depth, egui_ctx, egui_state, egui_renderer })
+    }
+
     pub fn new(mut cfg: Config, drive: Drive) -> Self {
         // A test drive types its account (never saved over the user's, see login()).
         if let Some((user, _)) = &drive.login {
@@ -9535,6 +9653,7 @@ impl App {
             list_wheel: 0.0,
             mods: Default::default(),
             press_at: None,
+            press_win: false,
             press_time: None,
             right_press: None,
             look_travel: 0.0,
@@ -9699,6 +9818,13 @@ impl App {
             w.condense = self.cfg.modern_condense;
             w.chat.set_fold(self.cfg.modern_ui && self.cfg.modern_condense);
             w.window_opacity = self.cfg.window_opacity.clone();
+            // A new Position in Extras wins over where they were dragged.
+            if w.timers_dock != self.cfg.timers_dock {
+                w.lua.moves.forget(&[moves::TIMERS, moves::REGIME, moves::SKILLCHAINS]);
+            }
+            if w.minimap_dock != self.cfg.minimap_dock {
+                w.lua.moves.forget(&[moves::MINIMAP]);
+            }
             w.timers_dock = self.cfg.timers_dock;
             (w.minimap_dock, w.minimap_size) = (self.cfg.minimap_dock, self.cfg.minimap_size);
         }
@@ -9960,6 +10086,21 @@ impl App {
 
     /// Back to the login screen. The world entry (or the world) left the lobby faded out, so the fade starts over;
     /// an error waits in the OK window.
+    /// The server has dropped the session: the world closes and the page starts over.
+    #[cfg(target_arch = "wasm32")]
+    fn end_if_lost(&mut self) {
+        let now = Instant::now();
+        let Phase::World(w) = &mut self.phase else { return };
+        let dt = w.silence.1.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        let s = &w.net.stats;
+        let quiet = s.now_ms().saturating_sub(s.last_rx_ms.load(std::sync::atomic::Ordering::Relaxed));
+        if w.silence.0.step(std::time::Duration::from_millis(quiet), dt) {
+            self.status = "The connection to the server was lost.".into();
+            self.back_to_login(true);
+            crate::web::lost();
+        }
+    }
+
     fn back_to_login(&mut self, error: bool) {
         if let Phase::World(w) = &mut self.phase {
             // The world's effect voices go with it; dropped unsent, the loops played on in the lobby.
@@ -10758,6 +10899,11 @@ impl App {
                 ) {
                     Ok(codec) => {
                         let net = net::spawn(login.clone(), self.cfg.username.clone(), codec, self.cfg.gm_window);
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some((account, code)) = &login.lsb {
+                            let dir = macros::folder(&self.cfg.ffxi_dir(), login.char_id);
+                            crate::web::chosen(*account, code, login.char_id, &dir);
+                        }
                         self.status = format!("Connecting to {}:{}...", login.map.0, login.map.1);
                         let features = if let Phase::Characters { features, .. } = &self.phase { *features } else { 0 };
                         let pol = login.lsb.map(|(account, hash)| crate::net::profile::Cred {
@@ -10854,6 +11000,8 @@ impl App {
                             log2: logwin::LogWin::second(),
                             log2_up: false,
                             hud_top: Default::default(),
+                            #[cfg(target_arch = "wasm32")]
+                            silence: Default::default(),
                             tells: Vec::new(),
                             battle: None,
                             pending: Vec::new(),
@@ -10902,6 +11050,7 @@ impl App {
                             models: HashMap::new(),
                             models_loading: HashSet::new(),
                             zone_uploading: None,
+                            relit: false,
                             party_tp: self.cfg.party_tp,
                             modern: self.cfg.modern_ui,
                             condense: self.cfg.modern_condense,
@@ -10966,6 +11115,7 @@ impl App {
                             play_time: None,
                             chat_prefix: "/say ".into(),
                             chat_mode: 2,
+                            talk: Default::default(),
                             chat_prev: (2, "/say ".into()),
                             tell_name: None,
                             tell_hist: Vec::new(),
@@ -11077,6 +11227,10 @@ impl App {
                             pad_hold: 0,
                             palette_flip: None,
                             swkbd: None,
+                            pad_before: 0,
+                            pad_wait: false,
+                            over_note: None,
+                            over_marks: None,
                             swkbd_out: Vec::new(),
                             mouse_keys: Vec::new(),
                             middle_click: false,
@@ -11318,6 +11472,7 @@ impl App {
                             ability_calc: HashMap::new(),
                             minimap: None,
                             minimap_rect: None,
+                            map_button: Default::default(),
                             minimap_frame: None,
                             minimap_dock: self.cfg.minimap_dock,
                             minimap_size: self.cfg.minimap_size,
@@ -11847,7 +12002,16 @@ impl App {
                 // FUN_10173c10 builds the new zone's door groups solid (+0xf0 = 1); its doors are seen anew.
                 world.doors = Default::default();
                 let old_zone = world.zone.replace(zone_id);
-                world.lua.raise("zone_change", vec![zone_id.into(), old_zone.into()]);
+                if std::mem::take(&mut world.relit) && old_zone == Some(zone_id) {
+                    // The same zone on a new graphics device: its actors' own effects start again.
+                    world.my_init_done = false;
+                    world.my_aura.init_done = false;
+                    for e in world.entities.values_mut() {
+                        (e.init_done, e.aura.init_done) = (false, false);
+                    }
+                } else {
+                    world.lua.raise("zone_change", vec![zone_id.into(), old_zone.into()]);
+                }
                 world.scene = Some(map_no);
                 world.npc_names = world.index.as_ref().map(|i| npc_names(i, zone_id)).unwrap_or_default();
                 // An NPC that came before the list has the fallback name (retail reads the list before any packet).
@@ -13452,7 +13616,10 @@ impl App {
                     }
                 }
                 // FUN_100f07b0: handled where the map records are.
-                NetEvent::MapGroup { id, zone, pos } => world.map_cmds.push(map::Cmd::Party { id, zone, pos }),
+                NetEvent::MapGroup { id, zone, pos } => {
+                    world.scan.places.insert(id, (zone, pos, std::time::Instant::now()));
+                    world.map_cmds.push(map::Cmd::Party { id, zone, pos });
+                }
                 NetEvent::EventAnswer { id, data } => {
                     if let Some(l) = world.event.as_mut() {
                         l.rt.answer(id, &data);
@@ -15470,6 +15637,23 @@ impl App {
             m.hold_wait(sub_up);
         }
         let by_mod = world.macros.as_ref().is_some_and(|m| m.by_mod());
+        #[cfg(not(target_arch = "wasm32"))]
+        let replaced = false;
+        #[cfg(target_arch = "wasm32")]
+        let mut replaced = false;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mon = monstrosity::active(world);
+            if let Some(m) = world.macros.as_mut() {
+                if crate::web::take_reread() {
+                    replaced = true;
+                    m.reread();
+                    world.equipsets = Some(equipsets::EquipSets::new(m.dir().to_path_buf()));
+                }
+                m.autosave(mon);
+            }
+        }
+        talk::tick(world, replaced);
         if let Some(line) = world.macros.as_mut().filter(|_| !sub_up).and_then(|m| m.step(dt * 60.0)) {
             let line = crate::dat::font::decode_sjis(&line);
             if by_mod {
@@ -15698,8 +15882,9 @@ impl App {
             self.mouse.visible = false;
         }
         let at = self.last_cursor;
-        let moved =
-            self.left_down && self.press_at.zip(at).is_some_and(|(a, b)| (a.0 - b.0).abs() + (a.1 - b.1).abs() >= 5.0);
+        let moved = self.left_down
+            && !self.press_win
+            && self.press_at.zip(at).is_some_and(|(a, b)| (a.0 - b.0).abs() + (a.1 - b.1).abs() >= 5.0);
         self.mouse.kind = mousecur::NORMAL;
         if self.left_down && self.dragging {
             self.mouse.kind = mousecur::MOVE_DRAG;
@@ -15818,6 +16003,21 @@ impl App {
         self.mouse.invalidate();
     }
 
+    /// The pointer is on a classic window that can be dragged (client/moves.rs).
+    fn on_movable(&self) -> bool {
+        let (Phase::World(w), Some(at), Some(gu)) = (&self.phase, self.last_cursor, self.game_ui.as_ref()) else {
+            return false;
+        };
+        let (k, size) = (self.ui_k, self.window_size);
+        let p = (at.0 as f32 * k.0, at.1 as f32 * k.1);
+        let (sw, sh) = (size[0] as f32 * k.0, size[1] as f32 * k.1);
+        !w.modern
+            && !w.ui_hidden
+            && (lua::window_under(&w.lua, p, true)
+                || moves::under(w, p, sw).is_some()
+                || w.settings.as_ref().is_some_and(|s| s.under(gu, p, sw, sh)))
+    }
+
     fn mouse_button(&mut self, button: MouseButton, pressed: bool, consumed: bool) {
         self.mouse.visible = true;
         if pressed && button == MouseButton::Right {
@@ -15888,6 +16088,7 @@ impl App {
         match button {
             MouseButton::Left => {
                 if pressed {
+                    self.press_win = self.on_movable();
                     self.press_at = self.last_cursor;
                     self.press_time = Some(Instant::now());
                 } else if let Some((b, drag)) =
@@ -17908,6 +18109,40 @@ impl App {
                 if let Some(mm) = world.modmgr.as_mut() {
                     changes.append(&mut mm.s.mod_changes);
                 }
+                // The mods switched in the page's Options menu (web.rs).
+                #[cfg(target_arch = "wasm32")]
+                {
+                    let character = uiconf::character(&world.world_name, &world.name);
+                    let job = uiconf::job_of(world).map(str::to_string);
+                    // Some are part of the game here: on for every character, with no switch.
+                    let mut switches = crate::web::take_switches();
+                    for id in crate::web::always() {
+                        let on = |m: &crate::config::ModRef| m.active(Some(&character), job.as_deref()) == Some(true);
+                        if !self.cfg.mods.iter().any(|m| m.name == id && on(m)) {
+                            switches.push(crate::web::Switch { id, on: true, settings: Vec::new() });
+                        }
+                    }
+                    for s in switches {
+                        let set = |list: &mut Vec<crate::config::ModRef>| {
+                            if !list.iter().any(|r| r.name == s.id) {
+                                list.push(crate::config::ModRef::new(s.id.clone(), false));
+                            }
+                            for r in list.iter_mut().filter(|r| r.name == s.id) {
+                                r.switch(Some(&character), job.as_deref(), s.on);
+                            }
+                        };
+                        set(&mut self.cfg.mods);
+                        if let Some(o) = world.settings.as_mut() {
+                            set(&mut o.s.mods);
+                        }
+                        if let Some(mm) = world.modmgr.as_mut() {
+                            set(&mut mm.s.s.mods);
+                        }
+                        changes.extend(lua::switched(&s.id, s.on, &s.settings));
+                        save = true;
+                    }
+                    crate::web::show_mods(&self.cfg.mods, &world.name, &character, job.as_deref());
+                }
                 if !changes.is_empty() {
                     let toggled = changes.iter().any(|c| c.1 == lua::ENABLED);
                     // A setting that is a sound (manifest preview_sound): the sound its new value picks.
@@ -18018,6 +18253,12 @@ impl App {
                 if std::mem::take(&mut world.recent_save) {
                     self.cfg.modern_recent.insert(world.name.clone(), world.recent_picks.clone());
                     save = true;
+                }
+                if std::mem::take(&mut world.lua.moves.dirty) {
+                    self.cfg.classic_places = world.lua.moves.places.clone();
+                    save = true;
+                } else if world.lua.moves.places.is_empty() {
+                    world.lua.moves.places = self.cfg.classic_places.clone();
                 }
                 if std::mem::take(&mut world.voice.dirty) {
                     self.cfg.voice = world.voice.cfg.clone();
@@ -18848,7 +19089,7 @@ impl App {
             Phase::World(w) => window_over_actions(w) && !w.typing,
             _ => true,
         };
-        let keyboard = matches!(&self.phase, Phase::World(w) if w.swkbd.is_some());
+        let keyboard = matches!(&self.phase, Phase::World(w) if w.swkbd.is_some() || w.pad_wait);
         let party_cursor = matches!(&self.phase, Phase::World(w) if w.party_cursor.is_some());
         // The Controller window waiting for a button: the pad goes to it.
         let capture = matches!(&self.phase, Phase::World(w) if w.padcfg.open && w.padcfg.listening.is_some());
@@ -18870,7 +19111,31 @@ impl App {
         if let Phase::World(w) = &mut self.phase {
             lua::input::pad_mapped(w, pad.mapped, pad.slots);
         }
-        self.input.set_pad(pad.pad);
+        // Ours: Start is the map (retail's log out), and with the map open Select adds a note, then its keyboard.
+        let mut word = pad.pad;
+        if let Phase::World(w) = &mut self.phase {
+            const START: u64 = gamepad::bit(15);
+            const SELECT: u64 = gamepad::bit(16);
+            let pressed = word & !std::mem::replace(&mut w.pad_before, word);
+            // The button that ended the software keyboard is not a key for what is under it.
+            let held = word & (gamepad::bit(gamepad::slot::CONFIRM) | gamepad::bit(gamepad::slot::CANCEL)) != 0;
+            w.pad_wait = w.swkbd.is_some() || (w.pad_wait && held);
+            if pressed & START != 0 {
+                map::button(w);
+            }
+            word &= !START;
+            if w.map.is_some() || w.over_note.is_some() || map::overlay_open(w) {
+                if pressed & SELECT != 0 {
+                    if map::note_text(w).is_some() {
+                        swkbd::open(w);
+                    } else if let Some(gu) = self.game_ui.as_ref() {
+                        map::add_note(w, gu.map_regions());
+                    }
+                }
+                word &= !SELECT;
+            }
+        }
+        self.input.set_pad(word);
         self.input.set_stick(pad.stick);
         self.keep_awake.update(pad.used);
         if pad.pressed && !self.dragging && !self.left_down {
@@ -21792,7 +22057,7 @@ impl ApplicationHandler for App {
         }
         // Hidden (and on Wayland unmapped, nothing being presented) until the title can draw. Driven test runs
         // don't ask for focus and say so in the title, so they never take the user's keyboard.
-        let title = if self.drive.driven() { "FFXI Online [test]" } else { crate::brand::NAME };
+        let title = if self.drive.driven() { "VanaOnline [test]" } else { crate::brand::NAME };
         // No game files yet: the first-start window is a fixed size, whatever the config says.
         let bootstrap = firstrun::needed(&self.cfg.ffxi_dir());
         let [ww, wh] = if bootstrap { firstrun::WINDOW } else { self.cfg.window_size() };
@@ -21874,36 +22139,8 @@ impl ApplicationHandler for App {
                 log::warn!("saving the config: {e}");
             }
         }
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .expect("surface unsupported by the adapter");
-        let caps = surface.get_capabilities(&gpu.adapter);
-        // egui wants a non-sRGB target; the zone shader encodes gamma itself.
-        let wanted = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm];
-        config.format = wanted.into_iter().find(|f| caps.formats.contains(f)).unwrap_or(caps.formats[0]);
-        log::info!("surface format {:?} (offered {:?})", config.format, caps.formats);
-        config.present_mode = present_mode(&caps, self.frame_limit, &window);
-        if caps.usages.contains(wgpu::TextureUsages::COPY_SRC) {
-            config.usage |= wgpu::TextureUsages::COPY_SRC;
-        }
-        surface.configure(&gpu.device, &config);
-        let depth = depth_view(&gpu.device, config.width, config.height);
-        let egui_ctx = app_egui_context();
-        // The device's texture limit (egui assumes 2048; the modern atlases are larger).
-        let egui_state = egui_winit::State::new(
-            egui_ctx.clone(),
-            egui::ViewportId::ROOT,
-            &window,
-            Some(window.scale_factor() as f32),
-            None,
-            Some(gpu.max_texture_2d as usize),
-        );
-        let egui_renderer = egui_wgpu::Renderer::new(&gpu.device, config.format, Default::default());
-        // Zone, posing and mip pipelines are compiled now, off this thread.
-        gpu.warm(&[config.format]);
-        window.request_redraw();
+        self.gfx = Some(self.open_gfx(window, gpu, surface).expect("surface unsupported by the adapter"));
         self.next_frame = Some(Instant::now());
-        self.gfx = Some(Gfx { window, gpu, surface, config, depth, egui_ctx, egui_state, egui_renderer });
     }
 
     /// The raw motion while a look drag holds the pointer locked.
@@ -21992,6 +22229,12 @@ impl ApplicationHandler for App {
                 resize_surface(gfx, now);
             }
             WindowEvent::RedrawRequested => {
+                #[cfg(target_arch = "wasm32")]
+                if crate::web::take_regain() {
+                    self.relight();
+                }
+                #[cfg(target_arch = "wasm32")]
+                self.end_if_lost();
                 self.redraw();
                 if self.ui_drawn
                     && self.cfg.tool("0021") != 0
@@ -22074,6 +22317,17 @@ impl ApplicationHandler for App {
                 self.ptr_warp = None;
             }
             // Config-tool 0035 = 0: no sound while the window is not focused (no DSBCAPS_GLOBALFOCUS).
+            // A hidden tab: the browser slows the page's own timers down, and the frames with them (web/play.js has the
+            // rest). A worker's keep going.
+            #[cfg(target_arch = "wasm32")]
+            WindowEvent::Occluded(hidden) => {
+                use winit::platform::web::{ActiveEventLoopExtWebSys, WaitUntilStrategy};
+                event_loop.set_wait_until_strategy(if hidden {
+                    WaitUntilStrategy::Worker
+                } else {
+                    WaitUntilStrategy::Scheduler
+                });
+            }
             WindowEvent::Focused(f) => {
                 if !f {
                     self.input.clear();
@@ -22105,6 +22359,7 @@ impl ApplicationHandler for App {
                 let looking = self.dragging
                     || self.middle_down
                     || (self.left_down
+                        && !self.press_win
                         && self.press_at.is_some_and(|a| (a.0 - position.x).abs() + (a.1 - position.y).abs() >= 5.0));
                 if let (true, Some((x, y))) = (looking, self.last_cursor) {
                     if self.look_grab.is_none() {

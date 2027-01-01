@@ -92,9 +92,15 @@ fn missing(p: &Path) -> Error {
     Error::new(ErrorKind::NotFound, format!("{}: not found", p.display()))
 }
 
-/// The path below GAME, lower case; None outside it.
+/// The path below GAME, lower case; None outside it, and for the players' own files, which the game keeps in there: the
+/// USER folder (macros, map markers, equipment sets, crafting history), kept like the settings.
 fn game(p: &Path) -> Option<String> {
-    p.strip_prefix(GAME).ok().map(|r| r.to_string_lossy().to_lowercase())
+    let g = p.strip_prefix(GAME).ok()?.to_string_lossy().to_lowercase();
+    (!own(&g)).then_some(g)
+}
+
+fn own(g: &str) -> bool {
+    g.strip_prefix("final fantasy xi/").is_some_and(|r| r == "user" || r.starts_with("user/"))
 }
 
 fn read_only(p: &Path) -> Result<()> {

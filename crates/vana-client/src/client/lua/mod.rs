@@ -30,11 +30,14 @@ pub(in crate::client) use state::Placed;
 
 use super::World;
 use crate::dat::battle::Who;
+use crate::paths::OnDisk;
 use std::path::{Path, PathBuf};
 use vm::Vm;
 
 /// What a mod asked the client to do, applied after the mod phase.
 pub(super) enum Op {
+    /// The popup for a marker at a map pixel.
+    MapNote(i32, i32),
     /// A line with a mode (its colour, filters and indent), or only a mode's colour.
     Chat {
         text: String,
@@ -325,6 +328,8 @@ pub struct Host {
     pending_loads: Vec<PathBuf>,
     /// Where the mods' canvases were last drawn (the modern UI), for a HUD drag let go over one.
     canvases: Vec<CanvasAt>,
+    /// Where the classic UI's windows were dragged (client/moves.rs).
+    pub moves: super::moves::Moves,
     /// The canvas a HUD drag is over now: (mod, window, canvas, the dragged element).
     drag_over: Option<(String, String, String, String)>,
     /// A stand-in left in `World::lua` while the host is out running the mods (`Host::park`): the host's mod states, read
@@ -451,7 +456,7 @@ fn newest(dir: &std::path::Path) -> std::time::SystemTime {
     for e in rd.flatten() {
         let path = e.path();
         let name = e.file_name().to_string_lossy().to_ascii_lowercase();
-        if path.is_dir() {
+        if path.dir_there() {
             if !name.starts_with("rom") && !name.starts_with('.') {
                 t = t.max(newest(&path));
             }
@@ -617,7 +622,7 @@ fn data_dir() -> PathBuf {
 /// The folder in `mods` of the mod `id` names: the folder of that name, else the one whose manifest has that id.
 fn folder_of(mods: &Path, id: &str) -> PathBuf {
     let named = mods.join(id);
-    if named.join("mod.toml").is_file() {
+    if named.join("mod.toml").file_there() {
         return named;
     }
     std::fs::read_dir(mods)
@@ -910,7 +915,7 @@ impl Host {
         self.dir.borrow_mut().at = Some((character.clone(), job.map(str::to_string)));
         for r in cfg.mods.iter().filter(|r| r.active(Some(&character), job) == Some(true)) {
             let dir = root.join(&r.name);
-            if !dir.join("mod.toml").is_file() || self.vms.iter().any(|v| v.dir == dir) {
+            if !dir.join("mod.toml").file_there() || self.vms.iter().any(|v| v.dir == dir) {
                 continue;
             }
             if let Err(e) = self.load(Some(w), dir) {
@@ -1155,7 +1160,7 @@ impl Host {
                         .iter()
                         .find(|v| v.manifest.id.eq_ignore_ascii_case(id))
                         .map_or(id.to_string(), |v| v.manifest.id.clone());
-                    if !mods_dir().join(&id).join("mod.toml").is_file() {
+                    if !mods_dir().join(&id).join("mod.toml").file_there() {
                         out.push((format!("{id}: no mods/{id}/mod.toml to watch."), ERROR));
                     } else {
                         let mut list = watched();
@@ -1874,6 +1879,7 @@ fn apply(w: &mut World, gu: Option<&super::game_ui::GameUi>, op: Op) {
             }
             (None, None, text) => w.chat.push(text),
         },
+        Op::MapNote(x, y) => w.map_cmds.push(super::map::Cmd::Note(x, y)),
         Op::Run(line, mods, input) => run_line(w, &line, super::textcmd::Mode::Typed, From::Mod { mods, input }),
         Op::Act(a) => actions::apply(w, gu, a),
         Op::Key(k) => w.lua.synth.push(k),
@@ -2094,6 +2100,20 @@ impl Host {
     }
 
     /// The mods' visible HUD elements by layer, then load order: (mod, element).
+    /// A mod's HUD element is up.
+    pub(in crate::client) fn hud_has(&self, id: &str, element: &str) -> bool {
+        self.vms.iter().any(|v| {
+            v.suspended.is_none()
+                && v.manifest.id == id
+                && v.st.borrow().hud.iter().any(|e| e.visible && e.id == element)
+        })
+    }
+
+    /// A running mod has this command.
+    pub(in crate::client) fn has_command(&self, name: &str) -> bool {
+        self.vms.iter().any(|v| v.suspended.is_none() && v.st.borrow().commands.iter().any(|(n, _)| n == name))
+    }
+
     pub(in crate::client) fn hud_elements(&self) -> Vec<(String, hud::Elem)> {
         hud::elements(self)
     }
@@ -2107,6 +2127,46 @@ impl Host {
     /// HUD elements drawn this frame by the modern layer, after the game UI's: (mod, element, window pixel rect).
     pub(in crate::client) fn add_hud_rects(&self, rects: Vec<(String, String, [f32; 4])>) {
         self.info.borrow_mut().hud_rects.extend(rects);
+    }
+
+    /// The rect, in UI units, a mod's HUD elements took as last drawn.
+    fn hud_mod_rect(&self, id: &str) -> Option<[f32; 4]> {
+        let f = self.info.borrow();
+        let (x, y) = f.k;
+        f.hud_rects
+            .iter()
+            .filter(|r| r.0 == id)
+            .map(|r| [r.2[0] * x, r.2[1] * y, (r.2[0] + r.2[2]) * x, (r.2[1] + r.2[3]) * y])
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+            .map(|r| [r[0], r[1], r[2] - r[0], r[3] - r[1]])
+    }
+
+    /// How far the classic UI draws the mods' bars from their own place, kept whole on the screen (client/moves.rs).
+    pub(super) fn hud_offsets(&self) -> std::collections::BTreeMap<String, (f32, f32)> {
+        let mut out = std::collections::BTreeMap::new();
+        for id in super::moves::HUD_MODS {
+            let Some(&[mut x, mut y]) = self.moves.places.get(&format!("hud:{id}")) else { continue };
+            if let Some(r) = self.hud_mod_rect(id) {
+                let f = self.info.borrow();
+                let was = f.hud_moved.get(id).copied().unwrap_or_default();
+                let (bx, by) = (r[0] - was.0, r[1] - was.1);
+                x = x.min(f.window[0] * f.k.0 - r[2] - bx).max(-bx);
+                y = y.min(f.window[1] * f.k.1 - r[3] - by).max(-by);
+            }
+            out.insert(id.to_string(), (x, y));
+        }
+        out
+    }
+
+    /// The mod whose bars the pointer is on: its key in client/moves.rs and how far they are moved.
+    pub(in crate::client) fn hud_mod_under(&self, p: (f32, f32)) -> Option<(String, (f32, f32))> {
+        if self.all_hidden.get() {
+            return None;
+        }
+        super::moves::HUD_MODS.iter().find_map(|id| {
+            self.hud_mod_rect(id).filter(|r| super::moves::inside(r, p))?;
+            Some((format!("hud:{id}"), self.info.borrow().hud_moved.get(*id).copied().unwrap_or_default()))
+        })
     }
 
     /// The modern UI's pixels per point while it draws (hud.screen's ui_scale there), else none.
@@ -2371,7 +2431,7 @@ pub fn stubs() -> String {
 /// (hidden, so the Mods page does not list them). Written only when they differ.
 fn install_stubs(root: PathBuf) {
     std::thread::spawn(move || {
-        if !root.is_dir() {
+        if !root.dir_there() {
             return;
         }
         let luarc = "{\n  \"runtime.version\": \"Lua 5.4\",\n  \"workspace.library\": [\".library\"],\n  \"workspace.checkThirdParty\": false\n}\n";
@@ -2586,6 +2646,44 @@ mod tests {
         assert_eq!(ids, ["edge", "manager", "cascade", "modal", "popup"]);
         host.all_hidden.set(true);
         assert!(classic_places(&host).is_empty());
+    }
+
+    /// A window the player dragged is drawn where it was left, whole on the screen; the others keep their places.
+    #[test]
+    fn classic_places_moved() {
+        let mut host = classic_host(vec![
+            classic_win("a", false, Some((50.0, 50.0))),
+            classic_win("b", false, None),
+            classic_win("c", true, Some((5.0, 5.0))),
+        ]);
+        host.moves.places.insert("mod:t:a".into(), [300.0, 200.0]);
+        host.moves.places.insert("mod:t:c".into(), [5000.0, 120.0]);
+        let at: std::collections::HashMap<_, _> =
+            classic_places(&host).into_iter().map(|(_, id, x, y)| (id, (x, y))).collect();
+        assert_eq!(at["a"], (300.0, 200.0));
+        assert_eq!(at["b"], (16.0, 48.0));
+        let c = (at["c"].0 + 5.0, 125.0);
+        assert!(window_under(&host, c, true) && !window_under(&host, c, false));
+        assert!(at["c"].0 < 1000.0 && at["c"].1 == 120.0);
+        assert!(window_under(&host, (310.0, 205.0), false) && !window_under(&host, (310.0, 190.0), true));
+    }
+
+    /// A mod's bars the player dragged are drawn that far from their place, never off the screen.
+    #[test]
+    fn hud_mods_moved() {
+        let mut host = classic_host(vec![]);
+        host.info.borrow_mut().hud_rects = vec![
+            ("player-bars".into(), "hp".into(), [400.0, 450.0, 100.0, 10.0]),
+            ("player-bars".into(), "mp".into(), [520.0, 440.0, 100.0, 20.0]),
+            ("dialogue-bubbles".into(), "body".into(), [0.0, 0.0, 50.0, 50.0]),
+        ];
+        assert!(host.hud_offsets().is_empty());
+        assert_eq!(host.hud_mod_under((410.0, 455.0)), Some(("hud:player-bars".into(), (0.0, 0.0))));
+        assert_eq!(host.hud_mod_under((10.0, 10.0)), None);
+        host.moves.places.insert("hud:player-bars".into(), [-100.0, 50.0]);
+        assert_eq!(host.hud_offsets()["player-bars"], (-100.0, 50.0));
+        host.moves.places.insert("hud:player-bars".into(), [-900.0, 5000.0]);
+        assert_eq!(host.hud_offsets()["player-bars"], (-400.0, 800.0 - 460.0));
     }
 
     /// Under a rect of World::over_mod_hud a HUD-layer window takes no pointer, unless a press or a drag on it
@@ -5097,6 +5195,15 @@ fn classic_places(h: &Host) -> Vec<(usize, String, f32, f32)> {
     for (v, vm) in h.vms.iter().enumerate().filter(|(_, v)| v.suspended.is_none()) {
         // A panel's edge window is the Timers' dock's (regime.rs).
         for win in vm.st.borrow().windows.iter().filter(|w| w.open && w.panel.is_none()) {
+            // Where the player dragged it: at its full height, kept on the screen.
+            if win.anchor.is_none() && !win.modal {
+                win.room.set((sh - 8.0).max(0.0));
+                let key = format!("mod:{}:{}", vm.manifest.id, win.id);
+                if let Some((x, y)) = h.moves.at(&key, win.classic_size(), (sw, sh)) {
+                    if hud_layer(win) { &mut hud } else { &mut out }.push((v, win.id.clone(), x, y));
+                    continue;
+                }
+            }
             // The room below its top: a list shows fewer rows rather than run past the screen's bottom.
             let top = match (win.anchor, win.place) {
                 (None, Some((_, y))) => y,
@@ -5151,18 +5258,29 @@ fn pointer_places(h: &Host, over_mod_hud: &[[f32; 4]], p: (f32, f32)) -> Vec<(us
     places
 }
 
+/// Whether a classic mod window is under the pointer (`hud`: the HUD layer's count too).
+pub(super) fn window_under(h: &Host, p: (f32, f32), hud: bool) -> bool {
+    classic_places(h).iter().any(|(v, id, x, y)| {
+        h.vms[*v].st.borrow().windows.iter().find(|win| win.id == *id).is_some_and(|win| {
+            let (ww, wh) = win.classic_reach();
+            (hud || !hud_layer(win)) && p.0 >= *x && p.1 >= *y && p.0 < x + ww && p.1 < y + wh
+        })
+    })
+}
+
 /// A classic mod window holds the pointer: a press or a canvas drag on it goes on until the button comes up, wherever
 /// the pointer is. Only the windows classic_places routes (pointer_classic clears the press or drag): not while the
 /// mods' windows are hidden (/lua hide), nor a suspended mod's or a panel's window, whose press or drag nothing ends.
 pub(super) fn holds_pointer(h: &Host) -> bool {
-    !h.all_hidden.get()
-        && h.vms.iter().filter(|vm| vm.suspended.is_none()).any(|vm| {
-            vm.st
-                .borrow()
-                .windows
-                .iter()
-                .any(|win| win.open && win.panel.is_none() && (win.drag.is_some() || win.press.is_some()))
-        })
+    h.moves.holding()
+        || !h.all_hidden.get()
+            && h.vms.iter().filter(|vm| vm.suspended.is_none()).any(|vm| {
+                vm.st
+                    .borrow()
+                    .windows
+                    .iter()
+                    .any(|win| win.open && win.panel.is_none() && (win.drag.is_some() || win.press.is_some()))
+            })
 }
 
 /// The item of the classic mod list cell under the pointer, for the item window: (id, extdata).
@@ -5240,15 +5358,11 @@ pub(super) fn pointer_classic(
     }
     // A mod window (a HUD-layer one a game window covers too) or a recorded game window under the pointer, over the HUD
     // there (canvas drags report it).
-    let covered = all.iter().any(|(v, id, x, y)| {
-        w.lua.vms[*v].st.borrow().windows.iter().find(|win| win.id == *id).is_some_and(|win| {
-            let (ww, wh) = win.classic_reach();
-            p.0 >= *x && p.1 >= *y && p.0 < x + ww && p.1 < y + wh
-        })
-    }) || w.win_hits.borrow().iter().any(|h| {
-        let r = h.1;
-        p.0 >= r[0] && p.1 >= r[1] && p.0 <= r[0] + r[2] && p.1 <= r[1] + r[3]
-    });
+    let covered = window_under(&w.lua, p, true)
+        || w.win_hits.borrow().iter().any(|h| {
+            let r = h.1;
+            p.0 >= r[0] && p.1 >= r[1] && p.0 <= r[0] + r[2] && p.1 <= r[1] + r[3]
+        });
     for (v, id, x, y) in places.into_iter().rev() {
         let (hover, mut ev, se, mod_id) = {
             let vm = &w.lua.vms[v];
@@ -5263,6 +5377,10 @@ pub(super) fn pointer_classic(
                     win.drop_close(d);
                 }
                 continue;
+            }
+            // A press on an empty part takes the window along.
+            if held.0 && !right && win.grabs(gu, x, y, p) {
+                w.lua.moves.grab(&format!("mod:{}:{id}", vm.manifest.id), p, (x, y));
             }
             let (hover, ev, se) = win.pointer_classic(gu, x, y, p, moved, clicked, right, held);
             (hover, ev, se, vm.manifest.id.clone())
@@ -5389,6 +5507,20 @@ fn grants() -> serde_json::Map<String, serde_json::Value> {
 
 /// A setting row's key prefix for a permission (the mod's Extras page).
 pub(in crate::client) const PERM: &str = "@permission:";
+
+/// The changes that switch mod `id` from the browser page's Options menu: on, with what it asks for allowed and
+/// `settings` (its own switches) on, or off.
+#[cfg(target_arch = "wasm32")]
+pub(in crate::client) fn switched(id: &str, on: bool, settings: &[String]) -> Vec<(String, String, serde_json::Value)> {
+    let mut out = Vec::new();
+    if on {
+        let asks = manifest::read(&mods_dir().join(id)).map(|m| m.permissions).unwrap_or_default();
+        out.extend(asks.iter().map(|p| (id.to_string(), format!("{PERM}{p}"), true.into())));
+        out.extend(settings.iter().map(|k| (id.to_string(), k.clone(), true.into())));
+    }
+    out.push((id.to_string(), ENABLED.to_string(), on.into()));
+    out
+}
 
 /// A permission's row label and help line.
 fn permission_text(p: &str) -> (&'static str, &'static str) {

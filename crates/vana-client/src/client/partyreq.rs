@@ -83,8 +83,9 @@ pub fn delete_named(w: &mut World, name: &str) {
 
 /// FUN_100e09a0: the leading letters, 16 at most.
 fn letters(s: &str) -> &str {
-    let n = s.bytes().take(16).take_while(u8::is_ascii_alphabetic).count();
-    &s[..n]
+    let tag = super::textcmd::after_ai_tag(s).map_or(0, |_| 4);
+    let n = s.bytes().skip(tag).take(16 - tag).take_while(u8::is_ascii_alphabetic).count();
+    &s[..tag + n]
 }
 
 /// FUN_100e0aa0: c2s 0x03C, at most every 60 s (counted from the session's start).
@@ -255,7 +256,7 @@ pub fn load(w: &mut World, dir: &Path) {
     let mut recs = Vec::new();
     for r in b.chunks(0x14).take(MAX) {
         let n = r[..15].iter().position(|&c| c == 0).unwrap_or(15);
-        if !r[..n].iter().all(u8::is_ascii_alphabetic) {
+        if !r[..n].iter().all(|c| c.is_ascii_alphabetic() || b"[]".contains(c)) {
             log::warn!("pec.dat: a bad name, the history is cleared");
             return;
         }

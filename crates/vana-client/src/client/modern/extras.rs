@@ -1575,7 +1575,7 @@ fn widescan_panel(p: &mut Panels, w: &mut World) {
         return;
     }
     let (m, ctx) = (p.m, p.ctx);
-    let folded = p.folded.get("widescan").copied().unwrap_or(false);
+    let folded = p.folded.get("widescan").copied().unwrap_or(true);
     if folded {
         w.scan_typing = false;
     }
@@ -1597,6 +1597,12 @@ fn widescan_panel(p: &mut Panels, w: &mut World) {
             }
         };
         p.retail.insert("widescan".into(), place);
+        // The Timers, unmoved, are on the same edge: under both.
+        if r.min.x <= screen.min.x + 4.0 && mp.edge == 0 && !mp.float {
+            let low = m.rects.borrow().get("widescan").map_or(r.max.y, |w| w.max.y.max(r.max.y));
+            let y = ((low + 6.0) / screen.height().max(1.0)).clamp(0.2187, 0.7);
+            p.retail.insert("timers_recasts".into(), super::Place { x: 0.0, y, ..Default::default() });
+        }
     }
     if w.scan.busy && w.scan.list_state == 2 {
         w.scan.busy = false;

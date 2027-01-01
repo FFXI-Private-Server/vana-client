@@ -2,6 +2,7 @@
 //! take: the same checks, refusal lines and packets. Queued by the `actions` namespace, applied after the mod phase.
 
 use super::super::{World, game_ui::GameUi, net::NetCommand, textcmd};
+use crate::paths::OnDisk;
 use glam::Vec3;
 use mlua::{Lua, Table, Value};
 
@@ -771,7 +772,7 @@ pub(super) fn install(lua: &Lua, g: &Table) -> mlua::Result<()> {
         "macro_import",
         lua.create_function(|lua, (folder, books): (String, Option<Vec<usize>>)| {
             let from = super::runtime::outside(lua, &folder)?;
-            if !from.is_dir() {
+            if !from.dir_there() {
                 return Err(mlua::Error::runtime(format!("{folder:?}: not a folder")));
             }
             let books = books.unwrap_or_else(|| (1..=40).collect());

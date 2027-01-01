@@ -78,9 +78,10 @@ mlua = { version = "0.12", features = ["lua54", "vendored", "serde"] }
 egui-winit = "0.37"
 cpal = { version = "0.18.2", features = ["pulseaudio"] }
 
-# The browser build (docs/web.md): no Lua inside (module: declared only, never called), no archives, WebGPU by wgpu.
+# The browser build (docs/web.md): Lua from crates/weblua (module: mlua only declares it), no archives, WebGPU by wgpu.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 mlua = { version = "0.12", features = ["lua54", "module", "serde"] }
+weblua = { path = "../weblua" }
 egui-winit = { version = "0.37", default-features = false }
 cpal = { version = "0.18.2", features = ["wasm-bindgen"] }
 jiff = { version = "0.2", features = ["js"] }

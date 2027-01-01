@@ -1,11 +1,18 @@
 // Starts the browser client: checks the browser, starts the workers its threads run on, loads the file list and the
 // kept settings, then hands the canvas over.
 import init, * as vana from './pkg/vana_client.js';
-import { begin, fill, firstLook, phone } from './touch.js';
+import { begin, choose, fill, firstLook, phone, touch } from './touch.js';
+import * as mods from './mods.js';
+import { keeper } from './kept.js';
 
 let playing = false, drawn = false, last = '';
 const say = (t) => { document.getElementById('say').textContent = t; };
 const SERVER = '64.111.48.22';
+// The test version at /beta/ uses the game's files of /play/ and keeps settings of its own, at first a copy of those.
+const beta = location.pathname.startsWith('/beta/');
+const FILES = beta ? '/play/files' : 'files';
+if (beta) { document.title = `Beta: ${document.title}`; document.querySelector('.brand').append(' beta'); }
+mods.menu();
 
 // The desktop's graphics API lets a shader sample textures behind any condition; WGSL asks for this to say so.
 if (globalThis.GPUDevice) {
@@ -16,6 +23,19 @@ if (globalThis.GPUDevice) {
       for (const e of messages) if (e.type === 'error') graphics(`shader ${d.label || '?'}, line ${e.lineNum}: ${e.message} | ${d.code.split('\n')[e.lineNum - 1]?.trim().slice(0, 120) ?? ''}`);
     }, () => {});
     return m;
+  };
+  // On graphics the browser took away, a buffer to be filled at once throws where everything else fails quietly, and the
+  // game would stop before it gets new ones (regain): it fills this one for nothing.
+  const buffer = GPUDevice.prototype.createBuffer;
+  GPUDevice.prototype.createBuffer = function (d) {
+    try { return buffer.call(this, d); } catch (e) {
+      if (!d.mappedAtCreation) throw e;
+      report(`buffer of ${d.size}: ${e.message}`);
+      const b = buffer.call(this, { label: d.label, size: d.size, usage: d.usage });
+      b.getMappedRange = (at = 0, size = d.size - at) => new ArrayBuffer(size);
+      b.unmap = () => {};
+      return b;
+    }
   };
 }
 
@@ -40,9 +60,16 @@ let card = '';
 const free = [], waiting = [];
 let compiled, memory;
 
+/** A thread stopped, and the whole game with it: the first to say so is the cause, what follows is not. */
+function threadBroke(e) {
+  trouble(e.message);
+  report(`thread: ${e.message} at ${place(e)}`);
+}
+
 function worker() {
   const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   w.onmessage = ({ data }) => {
+    if (data.broke) return threadBroke(data.broke);
     if (data.spawn !== undefined) return globalThis.vanaSpawn(data.spawn);
     // Ready, or done with its job: the next one, or back to the free ones.
     const job = waiting.shift();
@@ -60,31 +87,65 @@ globalThis.vanaSpawn = (job) => {
 };
 
 // Settings, kept in this browser.
-const store = () => new Promise((ok, no) => {
-  const r = indexedDB.open('ffxi-online', 1);
+const store = (name) => new Promise((ok, no) => {
+  const r = indexedDB.open(name, 1);
   r.onupgradeneeded = () => r.result.createObjectStore('files');
   r.onsuccess = () => ok(r.result);
   r.onerror = () => no(r.error);
 });
 
+/** A character's own files (macros, equipment sets, map markers): /beta and /play keep them in one place. */
+const own = (path) => /\/user\//i.test(path);
+const filled = (bytes) => { let n = 0; for (const b of bytes) if (b) n++; return n; };
+
+let kept;
 async function restore() {
   try {
-    const db = await store();
-    const s = db.transaction('files').objectStore('files');
     const all = (q) => new Promise((ok, no) => { q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
-    const [keys, values] = await Promise.all([all(s.getAllKeys()), all(s.getAll())]);
-    keys.forEach((k, i) => vana.web_put(k, values[i]));
-    return db;
+    const read = async (from) => { const s = from.transaction('files').objectStore('files'); const [k, v] = await Promise.all([all(s.getAllKeys()), all(s.getAll())]); return new Map(k.map((p, i) => [p, v[i]])); };
+    const main = await store('ffxi-online');
+    const files = await read(main);
+    let db = main;
+    if (beta) {
+      db = await store('ffxi-online-beta');
+      const here = await read(db);
+      const s = db.transaction('files', 'readwrite').objectStore('files');
+      if (!here.size) for (const [k, v] of files) if (!own(k)) s.put(v, k);
+      if (here.size) for (const k of files.keys()) if (!own(k)) files.delete(k);
+      const old = [];
+      for (const [k, v] of here) {
+        if (!own(k)) { files.set(k, v); continue; }
+        // From when /beta had its own: the one with more in it stays.
+        if (!files.has(k) || filled(v) > filled(files.get(k))) { files.set(k, v); old.push([k, v]); }
+        s.delete(k);
+      }
+      if (old.length) { const m = main.transaction('files', 'readwrite').objectStore('files'); for (const [k, v] of old) m.put(v, k); }
+    }
+    kept = await keeper({
+      who: () => vana.web_who(),
+      put: (k, v) => { vana.web_put(k, v); main.transaction('files', 'readwrite').objectStore('files').put(v, k); },
+      reread: () => vana.web_reread(),
+    }).catch((e) => console.warn('macros stay in this browser:', e));
+    for (const [k, v] of files) { vana.web_put(k, v); if (own(k)) kept?.has(k, v); }
+    // Without this a browser that runs out of space may throw the files away.
+    navigator.storage?.persist?.().catch(() => {});
+    return { main, db };
   } catch (e) {
     console.warn('settings are not kept in this browser:', e);
   }
 }
 
-function keep(db) {
+function keep(stores) {
+  if (!stores) return;
   const changed = vana.web_changed();
-  if (!db || !changed.length) return;
-  const s = db.transaction('files', 'readwrite').objectStore('files');
-  for (const [path, bytes] of changed) if (bytes) s.put(bytes, path); else s.delete(path);
+  for (const [db, list] of [[stores.main, changed.filter(([p]) => own(p))], [stores.db, changed.filter(([p]) => !own(p))]]) {
+    if (!list.length) continue;
+    const s = db.transaction('files', 'readwrite').objectStore('files');
+    for (const [path, bytes] of list) {
+      if (bytes) s.put(bytes, path); else s.delete(path);
+      if (own(path)) kept?.has(path, bytes);
+    }
+  }
 }
 
 /** A step that goes over the network: three tries, and the message says which it was. */
@@ -116,11 +177,11 @@ let coming;
 function download() {
   if (coming) return coming;
   const list = tries('The list of the game’s files didn’t load.', async () => {
-    const a = await fetch('files/manifest.txt', { cache: 'no-cache' });
+    const a = await fetch(`${FILES}/manifest.txt`, { cache: 'no-cache' });
     if (!a.ok) throw new Error('The game’s files are being updated. Please try again in a few minutes.');
     const text = await a.text();
     // The files are kept by the browser under this version's address, so an update is never mixed with older ones.
-    return { text, base: new URL(`files/v${Math.floor(Date.parse(a.headers.get('last-modified')) / 1000) || 0}`, location.href).href };
+    return { text, base: new URL(`${FILES}/v${Math.floor(Date.parse(a.headers.get('last-modified')) / 1000) || 0}`, location.href).href };
   });
   const size = import('./pkg/size.js').then((m) => m.program, () => 43e6).then((n) => { got.all += n; });
   const program = (async () => {
@@ -166,8 +227,71 @@ function fail(t) {
   over = true;
   awake?.release().catch(() => {});
 }
+/** The browser took the graphics away (the computer slept, or the page was out of sight for long): the game gets new ones
+ * and goes on where it was, still connected. Not while the page is out of sight, when they could go again. */
+let regaining = false, lostAgain = '';
+const losses = [];
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const inSight = () => new Promise((ok) => {
+  if (!document.hidden) return ok();
+  const seen = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', seen); ok(); } };
+  document.addEventListener('visibilitychange', seen);
+});
+async function regain(why) {
+  if (over) return;
+  if (regaining) { lostAgain = why; return; }
+  const stopped = (t) => fail(`The graphics stopped. Reload to log in again. If it keeps happening, close other apps and tabs. (${t})`);
+  if (!drawn) return stopped(why);
+  console.warn('the graphics stopped:', why);
+  regaining = true;
+  document.getElementById('wait').hidden = false;
+  say('Getting the picture back…');
+  for (let n = 0, late = 0; ; n++) {
+    lostAgain = '';
+    await inSight();
+    while (losses.length && performance.now() - losses[0] > 300000) losses.shift();
+    if (n === 15 || late === 2 || losses.length === 4) return stopped(why);
+    try {
+      await vana.web_regain();
+      // The game takes them at its next frame, which waits while the page is out of sight.
+      for (let k = 0; k < 100 && !vana.web_regained() && !lostAgain; k++) { await pause(100); await inSight(); }
+      if (vana.web_regained() && !lostAgain) break;
+      if (!lostAgain) late++;
+    } catch (e) { why = e.message || String(e); }
+    if (lostAgain) why = lostAgain;
+    await pause(1000);
+  }
+  losses.push(performance.now());
+  regaining = false;
+  document.getElementById('wait').hidden = true;
+  document.getElementById('game').focus();
+  stayAwake();
+}
 const again = document.getElementById('again');
 again.onclick = () => { over = true; location.reload(); };
+
+// A hidden tab gets no animation frames, and the game runs on them: chat, its alert sounds and the character would stand
+// still until the player comes back. There it gets a few a second from a worker, whose timers the browser does not slow
+// down (web.rs gives the game's own timer the same). Not on a phone, which puts a hidden page to sleep to spare its battery.
+if (!phone) {
+  const real = requestAnimationFrame.bind(window), stop = cancelAnimationFrame.bind(window);
+  const waiting = new Map();
+  window.requestAnimationFrame = (f) => {
+    const id = real((t) => { waiting.delete(id); f(t); });
+    waiting.set(id, f);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); stop(id); };
+  const url = URL.createObjectURL(new Blob(['let t; onmessage = ({ data }) => { clearInterval(t); if (data) t = setInterval(() => postMessage(0), data); };'], { type: 'text/javascript' }));
+  const pulse = new Worker(url);
+  pulse.onmessage = () => {
+    if (!document.hidden || regaining) return;
+    for (const [id, f] of [...waiting]) { waiting.delete(id); stop(id); f(performance.now()); }
+  };
+  const turn = () => pulse.postMessage(document.hidden ? 200 : 0);
+  document.addEventListener('visibilitychange', turn);
+  turn();
+}
 
 // The screen stays on while the game runs: a controller's buttons do not count as use of the computer, so it would go to
 // sleep in the middle of play and take the graphics with it. The browser lets go whenever the page is out of sight.
@@ -207,7 +331,7 @@ if (globalThis.GPUCanvasContext) {
     const device = await ask.call(this, d);
     card = `${this.info?.vendor ?? ''} ${this.info?.architecture ?? ''}`;
     device.addEventListener('uncapturederror', (e) => graphics(e.error.message));
-    device.lost.then((i) => { if (i.reason !== 'destroyed') fail(`The graphics stopped. This can happen when the computer goes to sleep. Reload to log in again. If it keeps happening, close other apps and tabs. (${i.message || 'no reason given'})`); });
+    device.lost.then((i) => { if (i.reason !== 'destroyed') regain(i.message || 'no reason given'); });
     return device;
   };
 }
@@ -255,10 +379,35 @@ async function start() {
   // Memory that grows while other threads run is where phones go wrong: a phone gets most of it before they start.
   if (phone) vana.web_room(384);
   for (let i = 0; i < 4; i++) worker();
-  new Worker(new URL('./net.js', import.meta.url), { type: 'module' }).postMessage({ compiled, memory });
+  const net = new Worker(new URL('./net.js', import.meta.url), { type: 'module' });
+  net.onmessage = ({ data }) => { if (data.broke) threadBroke(data.broke); };
+  net.postMessage({ compiled, memory });
   const db = await restore();
-  setInterval(() => keep(db), 2000);
-  addEventListener('pagehide', () => keep(db));
+  await mods.give(vana).catch((e) => console.warn('no mods:', e));
+  const save = (last) => { keep(db); kept?.follow(last).catch((e) => console.warn(e)); };
+  setInterval(() => { save(false); mods.follow(); }, 2000);
+  addEventListener('pagehide', () => save(true));
+  // The server has been silent for a minute (client/lost.rs): the page starts over, with its Play button. Not before it
+  // can be loaded again, when it is the player's own internet that is gone.
+  globalThis.vanaLost = async () => {
+    if (over) return;
+    over = true;
+    awake?.release().catch(() => {});
+    say('The connection to the server was lost.');
+    document.getElementById('wait').hidden = false;
+    try { sessionStorage.setItem('vana-lost', '1'); } catch { /* only the message is missing then */ }
+    save(true);
+    await pause(1500);
+    for (;;) {
+      try { if ((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).ok) break; } catch { /* still offline */ }
+      say('The connection to the server was lost. Waiting for your internet to come back…');
+      again.hidden = false;
+      await pause(4000);
+    }
+    location.reload();
+  };
+  // A phone may never come back to a page it put away.
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   const look = firstLook();
   if (look) vana.web_phone(look, screen.width, screen.height);
   await vana.web_start(base, list, SERVER);
@@ -275,10 +424,18 @@ async function start() {
 // The page is opened to play, so the downloads begin at once, but not for someone who saves data. The click starts the
 // game, which also lets the page play sound.
 if (globalThis.crossOriginIsolated && navigator.gpu && !navigator.connection?.saveData) download().catch(() => {});
-const go = document.getElementById('go');
-go.onclick = () => {
+try {
+  document.getElementById('lost').hidden = !sessionStorage.getItem('vana-lost');
+  sessionStorage.removeItem('vana-lost');
+} catch { /* no message */ }
+const go = document.getElementById('go'), goPad = document.getElementById('gopad');
+goPad.hidden = document.getElementById('which').hidden = !touch;
+// A phone has no buttons of its own: the on-screen controller comes first there.
+if (phone) { goPad.parentNode.prepend(goPad); goPad.focus({ preventScroll: true }); }
+const play = (withPad) => {
   document.getElementById('ask').hidden = true;
   go.textContent = 'Play now';
+  choose(withPad);
   document.body.className = 'playing';
   scrollTo(0, 0);
   fill();
@@ -286,5 +443,7 @@ go.onclick = () => {
   say('Loading the game…');
   start().catch((e) => { console.error(e); say(e.message || String(e)); document.body.className = ''; playing = false; document.getElementById('ask').hidden = false; });
 };
-// Pressed before this script was here.
-if (go.dataset.early) go.click();
+go.onclick = () => play(false);
+goPad.onclick = () => play(true);
+// Pressed before this script was here, when there was only one button.
+if (go.dataset.early) play(phone);

@@ -1009,6 +1009,12 @@ pub(super) fn install(
         })?,
     )?;
     game.set("party", lua.create_function(|lua, ()| party(lua))?)?;
+    game.set("party_places", lua.create_function(|lua, ()| party_places(lua))?)?;
+    game.set("map_marks", lua.create_function(|lua, ()| map_marks(lua))?)?;
+    game.set(
+        "map_note",
+        lua.create_function(|lua, (x, y): (f64, f64)| push_op(lua, Op::MapNote(x.round() as i32, y.round() as i32)))?,
+    )?;
     game.set(
         "items",
         lua.create_function(|lua, bag: u8| {
@@ -2113,6 +2119,42 @@ pub(super) fn party_slots(w: &World) -> super::super::party::Slots {
         (me.hp, me.mp, me.tp, me.hpp, me.mpp) = (hp, mp, tp, hpp, mpp);
     }
     w.party.slots_with(&me)
+}
+
+/// game.party_places(): where the other members on our map are, however far away.
+fn party_places(lua: &Lua) -> mlua::Result<Table> {
+    let w = world(lua)?;
+    w.scan.wanted.set(Some(std::time::Instant::now()));
+    let out = lua.create_table()?;
+    let page = |p: glam::Vec3| w.ground.as_ref().map_or(0, |g| g.map_key(p));
+    let here = page(w.pos);
+    for m in w.party.members().skip(1).filter(|m| m.away == 0) {
+        let Some(p) = w.scan.place_of(m.id, w.pos_zone).filter(|p| page(glam::Vec3::from(*p)) == here) else {
+            continue;
+        };
+        let t = lua.create_table()?;
+        t.set("id", m.id)?;
+        t.set("name", m.name.as_str())?;
+        t.set("x", p[0])?;
+        t.set("y", p[1])?;
+        t.set("z", p[2])?;
+        out.push(t)?;
+    }
+    Ok(out)
+}
+
+/// game.map_marks(): the player's own markers on the map where we stand.
+fn map_marks(lua: &Lua) -> mlua::Result<Table> {
+    let w = world(lua)?;
+    let out = lua.create_table()?;
+    for m in w.over_marks.iter().flat_map(|(_, f)| &f.sets[0]).filter(|m| m.valid) {
+        let t = lua.create_table()?;
+        t.set("name", m.name.as_str())?;
+        t.set("x", m.px.0)?;
+        t.set("y", m.px.1)?;
+        out.push(t)?;
+    }
+    Ok(out)
 }
 
 /// game.party(): every member of the party and alliance, by slot (0..5 our party, 6..17 the others).

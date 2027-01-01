@@ -87,7 +87,7 @@ mod macos {
         IOPMAssertionCreateWithName, IOPMAssertionID, IOPMAssertionRelease, kIOPMAssertionLevelOn, kIOReturnSuccess,
     };
 
-    const REASON: &str = "FFXI Online: Playing with a game controller";
+    const REASON: &str = "VanaOnline: Playing with a game controller";
 
     /// Both idle-sleep assertions held for one pad session; dropping releases them.
     pub struct Hold {
@@ -191,7 +191,7 @@ mod linux {
                 "/org/freedesktop/ScreenSaver",
                 Some("org.freedesktop.ScreenSaver"),
                 "Inhibit",
-                &("FFXI Online", REASON),
+                &("VanaOnline", REASON),
             )
             .and_then(|m| m.body().deserialize::<u32>());
         let e = match ss {

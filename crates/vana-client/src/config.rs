@@ -428,6 +428,9 @@ pub struct Config {
     /// ("mod:<mod>:<window>") or a mod's HUD window ("hud:<mod>:<window>"). It wins over a mod's.
     #[serde(default)]
     pub window_opacity: std::collections::BTreeMap<String, f32>,
+    /// Where the player dragged the classic UI's mod windows and our Settings pages (client/moves.rs).
+    #[serde(default)]
+    pub classic_places: std::collections::BTreeMap<String, [f32; 2]>,
     /// Not retail (Settings' Lamp Lights): real point lights at the zones' lamps in place of their baked lamplight
     /// (client/lamps.rs).
     pub lamp_lights: bool,
@@ -716,7 +719,8 @@ pub struct ModRef {
 
 impl ModRef {
     pub fn new(name: impl Into<String>, enabled: bool) -> Self {
-        ModRef { name: name.into(), enabled, ..Default::default() }
+        // In a browser every mod is switched per character (the page's Options menu).
+        ModRef { name: name.into(), enabled, per_character: cfg!(target_arch = "wasm32"), ..Default::default() }
     }
 
     /// The key of `on` this character and job switch (none without a scope, or before the scope's job or character
@@ -877,6 +881,7 @@ impl Default for Config {
             move_rate: crate::client::ground::MOVE_RATE_GAME,
             party_tp: true,
             window_opacity: Default::default(),
+            classic_places: Default::default(),
             gm_window: false,
             language: "en".into(),
             notes_seen: env!("CARGO_PKG_VERSION").into(),
@@ -894,7 +899,7 @@ impl Default for Config {
             minimap_dock: 0,
             minimap_size: 1,
             minimap_span: 160.0,
-            map_overlay_opacity: 0.6,
+            map_overlay_opacity: 0.25,
             rest_models: Default::default(),
             cursor_size: 0,
             keys_hide_cursor: true,

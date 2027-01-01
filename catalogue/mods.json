@@ -762,13 +762,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "d84cd5df2ea3b66ce8939764c6013aa15ae71cb24511490a794869975e1b3b0e",
-          "size": 4950,
+          "sha256": "b0395bdcb6b4019d7b1c986783935ffc4d2c5dfbe089d4b5b0cf940361e325bf",
+          "size": 4926,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/dialogue-bubbles/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "e79a9d7d356919530fc8c35145a8444e38b6d8a95728c5950793a5d79c81921c",
+          "sha256": "cae55b02df3c6b417d2b6c2d5eecea21e0566d39d69800e5543410751afaa319",
           "size": 1014,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/dialogue-bubbles/mod.toml"
         }
@@ -776,7 +776,7 @@
       "id": "dialogue-bubbles",
       "kind": "lua",
       "name": "Dialogue Bubbles",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [
@@ -1466,6 +1466,28 @@
     },
     {
       "authors": [],
+      "description": "A bid at the auction house shows its result at once. After the add-on InstantAH by atom0s, for Ashita.",
+      "files": [
+        {
+          "path": "init.lua",
+          "sha256": "bc8aba98b35a71c57edefc7f6cc214f200442c94e2c3e8286533f585caf09f45",
+          "size": 257,
+          "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/instant-ah/init.lua"
+        },
+        {
+          "path": "mod.toml",
+          "sha256": "7b1175ec040df920d080736d9c3355a295322de7caf4f6f14405cd57305f851a",
+          "size": 301,
+          "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/instant-ah/mod.toml"
+        }
+      ],
+      "id": "instant-ah",
+      "kind": "lua",
+      "name": "InstantAH",
+      "version": "1.0.0"
+    },
+    {
+      "authors": [],
       "commands": {
         "bags": {
           "forms": [
@@ -1936,13 +1958,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "4b94b98164e6ba2a9c1d72b3dfb0505108c9f092dc654b3506f87b3672a0c274",
-          "size": 3383,
+          "sha256": "d08e15dfdf399fd3e97ea6d1b8a6243f4ee59d6c8220b44925c2ff980de3b06e",
+          "size": 3395,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/loot-tracker/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "d240677b06596dc80ca93427c8af97e156391f5971692ac6c26778fa39efe61f",
+          "sha256": "707e37b37b90ad08d2222a0d8552d1da423879a4c34bcdb976f77df0983b32fd",
           "size": 556,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/loot-tracker/mod.toml"
         }
@@ -1950,7 +1972,7 @@
       "id": "loot-tracker",
       "kind": "lua",
       "name": "Loot Tracker",
-      "version": "1.0.2"
+      "version": "1.0.3"
     },
     {
       "authors": [],
@@ -2026,43 +2048,58 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "93829992bf5b338b407e0a300b256d8485985cfdf599f472610c2254a3057c1f",
-          "size": 3703,
+          "sha256": "dfa8eeaac2197611a03136ce8010dadaed767358edd2094a5bac7c7b9682498c",
+          "size": 4171,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "5ff3a7fc8959811318a5dab2907191d9261b0bdc735eff65daab4dd094ecb1ae",
-          "size": 987,
+          "sha256": "02b89cacfe02c364d362ca24bebd87392bf5d998d6cd309a835a694a9a916dab",
+          "size": 1008,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-notes/mod.toml"
         }
       ],
       "id": "map-notes",
       "kind": "lua",
       "name": "Map Notes",
-      "version": "1.0.2"
+      "version": "1.0.4"
     },
     {
       "authors": [],
+      "commands": {
+        "mapoverlay": {
+          "forms": [
+            {
+              "args": "",
+              "help": "Opens it, or closes it."
+            },
+            {
+              "args": "place",
+              "help": "The next click on it places a marker."
+            }
+          ],
+          "help": "The zone map over the game."
+        }
+      },
       "description": "Ctrl or Alt + O shows the zone map over the game (the map add-ons): pan it with a drag, zoom it with the wheel.",
       "files": [
         {
           "path": "init.lua",
-          "sha256": "df1c4ae32c5617239ba103e6b61af0b5976e28cb6fb9264a37103a443e785201",
-          "size": 5141,
+          "sha256": "28280d6da464067cfd87e2beba162aa8a5a3cf09033754e75d13dcdfb44d0447",
+          "size": 5755,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "3023d2d07fda75bc36f94241d9cd8a350a945b35e79f5332f961b3153d2e24cd",
-          "size": 848,
+          "sha256": "cab06dec78e1732d04fada78cecae151a75b8126661d649a3dd5ad4ec86dcf26",
+          "size": 1042,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/map-overlay/mod.toml"
         }
       ],
       "id": "map-overlay",
       "kind": "lua",
       "name": "Map Overlay",
-      "version": "1.1.1"
+      "version": "1.1.3"
     },
     {
       "authors": [],
@@ -2070,13 +2107,13 @@
       "files": [
         {
           "path": "init.lua",
-          "sha256": "89e83ffded5eaacd633e83570b6930127ebf479190588ec470d913e6e80d888d",
-          "size": 3230,
+          "sha256": "5da877c8d9a97ec56eb43c5435790d9ecc094d8aff5a383d9bd59f700bf016bb",
+          "size": 3979,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/minimap/init.lua"
         },
         {
           "path": "mod.toml",
-          "sha256": "3351e64e291a321f2218e537c46018a3aeda9361878143f357793065ef101cc8",
+          "sha256": "a0d7555a550511de9a4cf90ad7f8bba8a186b46c7e347cae7f852c4389ad0132",
           "size": 360,
           "url": "https://raw.githubusercontent.com/FFXI-Private-Server/vana-client/master/crates/vana-client/assets/mods/minimap/mod.toml"
         }
@@ -2084,7 +2121,7 @@
       "id": "minimap",
       "kind": "lua",
       "name": "Minimap",
-      "version": "2.0.1"
+      "version": "2.0.2"
     },
     {
       "authors": [],

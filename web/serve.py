@@ -45,6 +45,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         s.close()
         self.close_connection = True
 
+    def do_POST(self):
+        """The website's part (the players' files), from the site on this computer."""
+        import urllib.error, urllib.request
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        try:
+            a = urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:3100" + self.path, body, {"Content-Type": "application/json"}))
+        except urllib.error.HTTPError as e:
+            a = e
+        b = a.read()
+        self.send_response(a.status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
     def do_GET(self):
         if self.path.startswith("/play/net/"):
             return self.tunnel()

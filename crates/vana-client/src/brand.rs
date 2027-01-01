@@ -1,8 +1,8 @@
-//! What makes this build FFXI Online's: its name, its server and where its releases are. Kept in one place so
+//! What makes this build VanaOnline's (ffxi.online): its name, its server and where its releases are. Kept in one place so
 //! merging upstream (lenonk/vana-client) stays easy.
 
 /// Shown as the window title and wherever the client names itself.
-pub const NAME: &str = "FFXI Online";
+pub const NAME: &str = "VanaOnline";
 
 /// The settings and data folder, the desktop entry and the Wayland / X11 app id.
 pub const APP_ID: &str = "ffxi-online";

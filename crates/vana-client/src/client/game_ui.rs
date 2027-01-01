@@ -1966,6 +1966,18 @@ impl GameUi {
         }
     }
 
+    /// The graphics device is a new one: everything goes up again as it is drawn.
+    pub fn relight(&mut self) {
+        (self.renderer, self.scene_depth, self.modern_frame) = (None, None, None);
+        self.images.clear();
+        self.pending.clear();
+        self.replaced.clear();
+        self.views.clear();
+        self.stale.clear();
+        self.temp_seen.clear();
+        self.hud_sprites.borrow_mut().clear();
+    }
+
     /// Shows an offscreen target's view as the image `name` from the next render on.
     pub fn view(&mut self, name: &str, view: wgpu::TextureView) {
         self.views.push((name.to_string(), view));
@@ -2256,11 +2268,11 @@ impl GameUi {
         pulse: f32,
         icon: u32,
         stars: bool,
-    ) {
+    ) -> f32 {
         // Alpha is MODULATE4X in that pass: a full-alpha tint saturates it as the card does; `pulse` scales it.
         let a = (255.0 * pulse.clamp(0.0, 1.0)) as u32;
         let tint = colour & 0x00ff_ffff | a << 24;
-        screens::push_name_plate(
+        let left = screens::push_name_plate(
             &mut self.batch,
             &self.data.lobby,
             prefix,
@@ -2275,6 +2287,7 @@ impl GameUi {
         if stars {
             screens::push_plate_stars(&mut self.batch, &self.data.lobby, x, y, scale[0], scale[1]);
         }
+        left
     }
 
     /// Sprite-font text ("font    fontshp"), left aligned or ending at x.

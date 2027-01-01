@@ -1,6 +1,7 @@
 //! Messages between game windows on one machine (docs/lua-mods.md 4.15, the `multibox` permission): each client binds
 //! a local UDP port and lists it in the runtime folder; a mod's message goes to the same mod in the other clients.
 
+use crate::paths::OnDisk;
 use std::net::UdpSocket;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
@@ -66,7 +67,7 @@ impl Bus {
             }
             let pid: Option<u32> = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse().ok());
             #[cfg(target_os = "linux")]
-            if pid.is_some_and(|p| !std::path::Path::new(&format!("/proc/{p}")).exists()) {
+            if pid.is_some_and(|p| !std::path::Path::new(&format!("/proc/{p}")).there()) {
                 let _ = std::fs::remove_file(&path);
                 continue;
             }

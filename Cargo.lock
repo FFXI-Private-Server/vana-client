@@ -4698,6 +4698,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "weblua",
  "webpki-roots",
  "webstd",
  "wgpu",
@@ -5028,6 +5029,14 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "url",
  "web-sys",
+]
+
+[[package]]
+name = "weblua"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "js-sys",
 ]
 
 [[package]]

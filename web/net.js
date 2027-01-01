@@ -1,6 +1,7 @@
 // Keeps the client's sockets (crates/webstd/src/net.rs): a WebSocket to the site's bridge each. Never sleeps, so it
 // hears them whatever the other threads wait for.
 import init, { web_init, web_net_event, web_net_flag, web_net_next } from './pkg/vana_client.js';
+import './broke.js';
 
 const socks = new Map();
 
