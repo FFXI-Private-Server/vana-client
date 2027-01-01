@@ -60,9 +60,16 @@ let card = '';
 const free = [], waiting = [];
 let compiled, memory;
 
+/** A thread stopped, and the whole game with it: the first to say so is the cause, what follows is not. */
+function threadBroke(e) {
+  trouble(e.message);
+  report(`thread: ${e.message} at ${place(e)}`);
+}
+
 function worker() {
   const w = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
   w.onmessage = ({ data }) => {
+    if (data.broke) return threadBroke(data.broke);
     if (data.spawn !== undefined) return globalThis.vanaSpawn(data.spawn);
     // Ready, or done with its job: the next one, or back to the free ones.
     const job = waiting.shift();
@@ -372,7 +379,9 @@ async function start() {
   // Memory that grows while other threads run is where phones go wrong: a phone gets most of it before they start.
   if (phone) vana.web_room(384);
   for (let i = 0; i < 4; i++) worker();
-  new Worker(new URL('./net.js', import.meta.url), { type: 'module' }).postMessage({ compiled, memory });
+  const net = new Worker(new URL('./net.js', import.meta.url), { type: 'module' });
+  net.onmessage = ({ data }) => { if (data.broke) threadBroke(data.broke); };
+  net.postMessage({ compiled, memory });
   const db = await restore();
   await mods.give(vana).catch((e) => console.warn('no mods:', e));
   const save = (last) => { keep(db); kept?.follow(last).catch((e) => console.warn(e)); };

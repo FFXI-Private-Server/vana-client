@@ -1,5 +1,6 @@
 // One of the client's threads: shares its memory and runs a job at a time.
 import init, { web_init, web_thread_run } from './pkg/vana_client.js';
+import './broke.js';
 
 let ready;
 onmessage = async ({ data }) => {
