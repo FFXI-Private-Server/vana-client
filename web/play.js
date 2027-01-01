@@ -263,6 +263,29 @@ async function regain(why) {
 const again = document.getElementById('again');
 again.onclick = () => { over = true; location.reload(); };
 
+// A hidden tab gets no animation frames, and the game runs on them: chat, its alert sounds and the character would stand
+// still until the player comes back. There it gets a few a second from a worker, whose timers the browser does not slow
+// down (web.rs gives the game's own timer the same). Not on a phone, which puts a hidden page to sleep to spare its battery.
+if (!phone) {
+  const real = requestAnimationFrame.bind(window), stop = cancelAnimationFrame.bind(window);
+  const waiting = new Map();
+  window.requestAnimationFrame = (f) => {
+    const id = real((t) => { waiting.delete(id); f(t); });
+    waiting.set(id, f);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => { waiting.delete(id); stop(id); };
+  const url = URL.createObjectURL(new Blob(['let t; onmessage = ({ data }) => { clearInterval(t); if (data) t = setInterval(() => postMessage(0), data); };'], { type: 'text/javascript' }));
+  const pulse = new Worker(url);
+  pulse.onmessage = () => {
+    if (!document.hidden || regaining) return;
+    for (const [id, f] of [...waiting]) { waiting.delete(id); stop(id); f(performance.now()); }
+  };
+  const turn = () => pulse.postMessage(document.hidden ? 200 : 0);
+  document.addEventListener('visibilitychange', turn);
+  turn();
+}
+
 // The screen stays on while the game runs: a controller's buttons do not count as use of the computer, so it would go to
 // sleep in the middle of play and take the graphics with it. The browser lets go whenever the page is out of sight.
 let awake, asking = false, over = false;

@@ -22293,6 +22293,17 @@ impl ApplicationHandler for App {
                 self.ptr_warp = None;
             }
             // Config-tool 0035 = 0: no sound while the window is not focused (no DSBCAPS_GLOBALFOCUS).
+            // A hidden tab: the browser slows the page's own timers down, and the frames with them (web/play.js has the
+            // rest). A worker's keep going.
+            #[cfg(target_arch = "wasm32")]
+            WindowEvent::Occluded(hidden) => {
+                use winit::platform::web::{ActiveEventLoopExtWebSys, WaitUntilStrategy};
+                event_loop.set_wait_until_strategy(if hidden {
+                    WaitUntilStrategy::Worker
+                } else {
+                    WaitUntilStrategy::Scheduler
+                });
+            }
             WindowEvent::Focused(f) => {
                 if !f {
                     self.input.clear();
