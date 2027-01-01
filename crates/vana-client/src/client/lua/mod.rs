@@ -328,6 +328,8 @@ pub struct Host {
     pending_loads: Vec<PathBuf>,
     /// Where the mods' canvases were last drawn (the modern UI), for a HUD drag let go over one.
     canvases: Vec<CanvasAt>,
+    /// Where the classic UI's windows were dragged (client/moves.rs).
+    pub moves: super::moves::Moves,
     /// The canvas a HUD drag is over now: (mod, window, canvas, the dragged element).
     drag_over: Option<(String, String, String, String)>,
     /// A stand-in left in `World::lua` while the host is out running the mods (`Host::park`): the host's mod states, read
@@ -2604,6 +2606,26 @@ mod tests {
         assert_eq!(ids, ["edge", "manager", "cascade", "modal", "popup"]);
         host.all_hidden.set(true);
         assert!(classic_places(&host).is_empty());
+    }
+
+    /// A window the player dragged is drawn where it was left, whole on the screen; the others keep their places.
+    #[test]
+    fn classic_places_moved() {
+        let mut host = classic_host(vec![
+            classic_win("a", false, Some((50.0, 50.0))),
+            classic_win("b", false, None),
+            classic_win("c", true, Some((5.0, 5.0))),
+        ]);
+        host.moves.places.insert("mod:t:a".into(), [300.0, 200.0]);
+        host.moves.places.insert("mod:t:c".into(), [5000.0, 120.0]);
+        let at: std::collections::HashMap<_, _> =
+            classic_places(&host).into_iter().map(|(_, id, x, y)| (id, (x, y))).collect();
+        assert_eq!(at["a"], (300.0, 200.0));
+        assert_eq!(at["b"], (16.0, 48.0));
+        let c = (at["c"].0 + 5.0, 125.0);
+        assert!(window_under(&host, c, true) && !window_under(&host, c, false));
+        assert!(at["c"].0 < 1000.0 && at["c"].1 == 120.0);
+        assert!(window_under(&host, (310.0, 205.0), false) && !window_under(&host, (310.0, 190.0), true));
     }
 
     /// Under a rect of World::over_mod_hud a HUD-layer window takes no pointer, unless a press or a drag on it
@@ -5115,6 +5137,15 @@ fn classic_places(h: &Host) -> Vec<(usize, String, f32, f32)> {
     for (v, vm) in h.vms.iter().enumerate().filter(|(_, v)| v.suspended.is_none()) {
         // A panel's edge window is the Timers' dock's (regime.rs).
         for win in vm.st.borrow().windows.iter().filter(|w| w.open && w.panel.is_none()) {
+            // Where the player dragged it: at its full height, kept on the screen.
+            if win.anchor.is_none() && !win.modal {
+                win.room.set((sh - 8.0).max(0.0));
+                let key = format!("mod:{}:{}", vm.manifest.id, win.id);
+                if let Some((x, y)) = h.moves.at(&key, win.classic_size(), (sw, sh)) {
+                    if hud_layer(win) { &mut hud } else { &mut out }.push((v, win.id.clone(), x, y));
+                    continue;
+                }
+            }
             // The room below its top: a list shows fewer rows rather than run past the screen's bottom.
             let top = match (win.anchor, win.place) {
                 (None, Some((_, y))) => y,
@@ -5169,18 +5200,29 @@ fn pointer_places(h: &Host, over_mod_hud: &[[f32; 4]], p: (f32, f32)) -> Vec<(us
     places
 }
 
+/// Whether a classic mod window is under the pointer (`hud`: the HUD layer's count too).
+pub(super) fn window_under(h: &Host, p: (f32, f32), hud: bool) -> bool {
+    classic_places(h).iter().any(|(v, id, x, y)| {
+        h.vms[*v].st.borrow().windows.iter().find(|win| win.id == *id).is_some_and(|win| {
+            let (ww, wh) = win.classic_reach();
+            (hud || !hud_layer(win)) && p.0 >= *x && p.1 >= *y && p.0 < x + ww && p.1 < y + wh
+        })
+    })
+}
+
 /// A classic mod window holds the pointer: a press or a canvas drag on it goes on until the button comes up, wherever
 /// the pointer is. Only the windows classic_places routes (pointer_classic clears the press or drag): not while the
 /// mods' windows are hidden (/lua hide), nor a suspended mod's or a panel's window, whose press or drag nothing ends.
 pub(super) fn holds_pointer(h: &Host) -> bool {
-    !h.all_hidden.get()
-        && h.vms.iter().filter(|vm| vm.suspended.is_none()).any(|vm| {
-            vm.st
-                .borrow()
-                .windows
-                .iter()
-                .any(|win| win.open && win.panel.is_none() && (win.drag.is_some() || win.press.is_some()))
-        })
+    h.moves.holding()
+        || !h.all_hidden.get()
+            && h.vms.iter().filter(|vm| vm.suspended.is_none()).any(|vm| {
+                vm.st
+                    .borrow()
+                    .windows
+                    .iter()
+                    .any(|win| win.open && win.panel.is_none() && (win.drag.is_some() || win.press.is_some()))
+            })
 }
 
 /// The item of the classic mod list cell under the pointer, for the item window: (id, extdata).
@@ -5258,15 +5300,11 @@ pub(super) fn pointer_classic(
     }
     // A mod window (a HUD-layer one a game window covers too) or a recorded game window under the pointer, over the HUD
     // there (canvas drags report it).
-    let covered = all.iter().any(|(v, id, x, y)| {
-        w.lua.vms[*v].st.borrow().windows.iter().find(|win| win.id == *id).is_some_and(|win| {
-            let (ww, wh) = win.classic_reach();
-            p.0 >= *x && p.1 >= *y && p.0 < x + ww && p.1 < y + wh
-        })
-    }) || w.win_hits.borrow().iter().any(|h| {
-        let r = h.1;
-        p.0 >= r[0] && p.1 >= r[1] && p.0 <= r[0] + r[2] && p.1 <= r[1] + r[3]
-    });
+    let covered = window_under(&w.lua, p, true)
+        || w.win_hits.borrow().iter().any(|h| {
+            let r = h.1;
+            p.0 >= r[0] && p.1 >= r[1] && p.0 <= r[0] + r[2] && p.1 <= r[1] + r[3]
+        });
     for (v, id, x, y) in places.into_iter().rev() {
         let (hover, mut ev, se, mod_id) = {
             let vm = &w.lua.vms[v];
@@ -5281,6 +5319,10 @@ pub(super) fn pointer_classic(
                     win.drop_close(d);
                 }
                 continue;
+            }
+            // A press on an empty part takes the window along.
+            if held.0 && !right && win.grabs(gu, x, y, p) {
+                w.lua.moves.grab(&format!("mod:{}:{id}", vm.manifest.id), p, (x, y));
             }
             let (hover, ev, se) = win.pointer_classic(gu, x, y, p, moved, clicked, right, held);
             (hover, ev, se, vm.manifest.id.clone())

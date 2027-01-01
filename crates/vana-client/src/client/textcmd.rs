@@ -696,7 +696,7 @@ pub(super) fn run_unfiltered(w: &mut World, line: &str, mode: Mode) {
         return;
     }
     // A line without a command goes to the chat mode (/chatmode).
-    let line = if line.starts_with('/') { line.to_string() } else { format!("{}{line}", w.chat_prefix) };
+    let line = if line.starts_with('/') { line.to_string() } else { format!("{}{line}", super::talk::prefix(w, line)) };
     let first = line.split([' ', '\t']).next().unwrap_or("");
     // Ours (Extras, not retail): /timers [in | out] slides the timers window's drawer; alone it toggles.
     if first.eq_ignore_ascii_case("/timers") && w.lua.has_timers() {
@@ -2043,7 +2043,7 @@ fn chat(w: &mut World, cid: u16, msg: &str) -> Done {
             id::UNITY => Some(0xb),
             _ => None,
         };
-        if let Some(m) = stick.filter(|&m| w.modern && w.chat_mode != m) {
+        if let Some(m) = stick.filter(|&m| w.modern && w.chat_mode != m && super::talk::sticks(w, m, msg)) {
             set_chat_mode(w, m, None);
         }
     }
@@ -2051,7 +2051,7 @@ fn chat(w: &mut World, cid: u16, msg: &str) -> Done {
 }
 
 /// FUN_101adc30: the chat mode's line prefix (1 custom is kept as typed; 4 tell takes the name).
-fn mode_prefix(mode: u8) -> &'static str {
+pub(super) fn mode_prefix(mode: u8) -> &'static str {
     match mode {
         3 => "/shout ",
         5 => "/party ",

@@ -504,7 +504,7 @@ fn view_of(w: &World, ks: impl IntoIterator<Item = usize>) -> ChatView<'_> {
     // sets to 1 on lines printed in the event message modes 0x98 / 0xbe).
     let held = if waiting { lines.iter().map(|l| l.5).filter(|&k| w.chat.mark(k) == 1).collect() } else { Vec::new() };
     let input = w.typing.then(|| InputView {
-        channel: channel(super::super::chatctrl::line_mode(&w.chat_input, w.chat_mode)),
+        channel: channel(super::super::chatctrl::line_mode(&w.chat_input, super::super::talk::mode(w))),
         pieces: fep::pieces(w, &w.chat_input),
         caret: fep::caret(w),
         sel: fep::selection(w),

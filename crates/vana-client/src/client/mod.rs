@@ -99,6 +99,7 @@ mod skillchain;
 mod subarea;
 mod suggest;
 mod swkbd;
+mod talk;
 mod target;
 mod updater;
 mod widescan;
@@ -149,6 +150,7 @@ mod missions;
 mod modupdates;
 mod moogle;
 mod mousecur;
+mod moves;
 mod party;
 mod partymenu;
 mod partyreq;
@@ -3771,8 +3773,19 @@ fn world_hud(
     if let Some(arg) = world.mission_cmd.take() {
         missions::command(world, gu, arg.as_deref());
     }
+    // A window dragged by an empty part (client/moves.rs) follows the pointer first.
+    if let (false, Some(p)) = (world.modern, input.pointer) {
+        world.lua.moves.drag(p, input.moved, input.down);
+    }
     // Mouse on the settings screen, else the Config windows.
+    if let Some(s) = world.settings.as_mut() {
+        s.place = world.lua.moves.places.get(moves::SETTINGS).copied();
+    }
     if let (Some(s), Some(p)) = (world.settings.as_mut().filter(|_| !world.modern), input.pointer) {
+        // Not under a mod's window drawn over the page (the HUD layer's are under it).
+        if input.pressed && s.grabs(gu, p, sw, sh) && !lua::window_under(&world.lua, p, false) {
+            world.lua.moves.grab(moves::SETTINGS, p, s.origin(gu, sw, sh));
+        }
         s.pointer(gu, p, input.moved, input.clicked, sw, sh);
         if s.hover {
             gu.hover.set(true);
@@ -3783,6 +3796,7 @@ fn world_hud(
     // first, so a pointer gone from the window (or the client) leaves no item showing.
     lua::clear_pointed(world);
     if !world.modern
+        && !world.lua.moves.holding()
         && let Some(p) = input.pointer
         && lua::pointer_classic(
             world,
@@ -4759,7 +4773,7 @@ fn world_hud(
         gu.frame(x, y, w, 22.0);
         gu.sprite_from("menu    windowps", 37, 1, x, y, 0x8080_8080);
         // The channel tab on the line's top edge, by the line's prefix or the chat mode; the linkshell or Unity after it.
-        let mode = chatctrl::line_mode(&world.chat_input, world.chat_mode);
+        let mode = chatctrl::line_mode(&world.chat_input, talk::mode(world));
         if let Some(k) = chatctrl::tab_sprite(mode) {
             gu.sprite("menu    fep", k, x, y - 12.0, 0x8080_8080);
             match mode {
@@ -8231,6 +8245,8 @@ struct World {
     /// mode and prefix (+0x10c / +0x88), the current tell name (DAT_1066268c +0x10e) and the sent-tell names (+8, 8 at
     /// most, newest first; retail keeps them in acq.dat, ours for the session).
     chat_mode: u8,
+    /// The character's own default (talk.rs).
+    talk: talk::Kept,
     chat_prev: (u8, String),
     tell_name: Option<String>,
     tell_hist: Vec<String>,
@@ -9140,6 +9156,8 @@ pub struct App {
     list_wheel: f32,
     mods: winit::keyboard::ModifiersState,
     press_at: Option<(f64, f64)>,
+    /// The left press is on a classic window that can be moved: its drag is the window's, not the camera's.
+    press_win: bool,
     /// When the left button went down, and the right one (where and when): the drag rule (FUN_10125040).
     press_time: Option<Instant>,
     right_press: Option<((f64, f64), Instant)>,
@@ -9570,6 +9588,7 @@ impl App {
             list_wheel: 0.0,
             mods: Default::default(),
             press_at: None,
+            press_win: false,
             press_time: None,
             right_press: None,
             look_travel: 0.0,
@@ -11006,6 +11025,7 @@ impl App {
                             play_time: None,
                             chat_prefix: "/say ".into(),
                             chat_mode: 2,
+                            talk: Default::default(),
                             chat_prev: (2, "/say ".into()),
                             tell_name: None,
                             tell_hist: Vec::new(),
@@ -15517,17 +15537,23 @@ impl App {
             m.hold_wait(sub_up);
         }
         let by_mod = world.macros.as_ref().is_some_and(|m| m.by_mod());
+        #[cfg(not(target_arch = "wasm32"))]
+        let replaced = false;
+        #[cfg(target_arch = "wasm32")]
+        let mut replaced = false;
         #[cfg(target_arch = "wasm32")]
         {
             let mon = monstrosity::active(world);
             if let Some(m) = world.macros.as_mut() {
                 if crate::web::take_reread() {
+                    replaced = true;
                     m.reread();
                     world.equipsets = Some(equipsets::EquipSets::new(m.dir().to_path_buf()));
                 }
                 m.autosave(mon);
             }
         }
+        talk::tick(world, replaced);
         if let Some(line) = world.macros.as_mut().filter(|_| !sub_up).and_then(|m| m.step(dt * 60.0)) {
             let line = crate::dat::font::decode_sjis(&line);
             if by_mod {
@@ -15756,8 +15782,9 @@ impl App {
             self.mouse.visible = false;
         }
         let at = self.last_cursor;
-        let moved =
-            self.left_down && self.press_at.zip(at).is_some_and(|(a, b)| (a.0 - b.0).abs() + (a.1 - b.1).abs() >= 5.0);
+        let moved = self.left_down
+            && !self.press_win
+            && self.press_at.zip(at).is_some_and(|(a, b)| (a.0 - b.0).abs() + (a.1 - b.1).abs() >= 5.0);
         self.mouse.kind = mousecur::NORMAL;
         if self.left_down && self.dragging {
             self.mouse.kind = mousecur::MOVE_DRAG;
@@ -15876,6 +15903,19 @@ impl App {
         self.mouse.invalidate();
     }
 
+    /// The pointer is on a classic window that can be dragged (client/moves.rs).
+    fn on_movable(&self) -> bool {
+        let (Phase::World(w), Some(at), Some(gu)) = (&self.phase, self.last_cursor, self.game_ui.as_ref()) else {
+            return false;
+        };
+        let (k, size) = (self.ui_k, self.window_size);
+        let p = (at.0 as f32 * k.0, at.1 as f32 * k.1);
+        let (sw, sh) = (size[0] as f32 * k.0, size[1] as f32 * k.1);
+        !w.modern
+            && !w.ui_hidden
+            && (lua::window_under(&w.lua, p, true) || w.settings.as_ref().is_some_and(|s| s.under(gu, p, sw, sh)))
+    }
+
     fn mouse_button(&mut self, button: MouseButton, pressed: bool, consumed: bool) {
         self.mouse.visible = true;
         if pressed && button == MouseButton::Right {
@@ -15946,6 +15986,7 @@ impl App {
         match button {
             MouseButton::Left => {
                 if pressed {
+                    self.press_win = self.on_movable();
                     self.press_at = self.last_cursor;
                     self.press_time = Some(Instant::now());
                 } else if let Some((b, drag)) =
@@ -18110,6 +18151,12 @@ impl App {
                 if std::mem::take(&mut world.recent_save) {
                     self.cfg.modern_recent.insert(world.name.clone(), world.recent_picks.clone());
                     save = true;
+                }
+                if std::mem::take(&mut world.lua.moves.dirty) {
+                    self.cfg.classic_places = world.lua.moves.places.clone();
+                    save = true;
+                } else if world.lua.moves.places.is_empty() {
+                    world.lua.moves.places = self.cfg.classic_places.clone();
                 }
                 if std::mem::take(&mut world.voice.dirty) {
                     self.cfg.voice = world.voice.cfg.clone();
@@ -22221,6 +22268,7 @@ impl ApplicationHandler for App {
                 let looking = self.dragging
                     || self.middle_down
                     || (self.left_down
+                        && !self.press_win
                         && self.press_at.is_some_and(|a| (a.0 - position.x).abs() + (a.1 - position.y).abs() >= 5.0));
                 if let (true, Some((x, y))) = (looking, self.last_cursor) {
                     if self.look_grab.is_none() {

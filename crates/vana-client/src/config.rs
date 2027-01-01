@@ -428,6 +428,9 @@ pub struct Config {
     /// ("mod:<mod>:<window>") or a mod's HUD window ("hud:<mod>:<window>"). It wins over a mod's.
     #[serde(default)]
     pub window_opacity: std::collections::BTreeMap<String, f32>,
+    /// Where the player dragged the classic UI's mod windows and our Settings pages (client/moves.rs).
+    #[serde(default)]
+    pub classic_places: std::collections::BTreeMap<String, [f32; 2]>,
     /// Not retail (Settings' Lamp Lights): real point lights at the zones' lamps in place of their baked lamplight
     /// (client/lamps.rs).
     pub lamp_lights: bool,
@@ -878,6 +881,7 @@ impl Default for Config {
             move_rate: crate::client::ground::MOVE_RATE_GAME,
             party_tp: true,
             window_opacity: Default::default(),
+            classic_places: Default::default(),
             gm_window: false,
             language: "en".into(),
             notes_seen: env!("CARGO_PKG_VERSION").into(),

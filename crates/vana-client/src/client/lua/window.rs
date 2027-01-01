@@ -1773,6 +1773,19 @@ impl Window {
         out
     }
 
+    /// Whether the pointer is on the classic page off every control (a press there moves the window).
+    pub fn grabs(&self, gu: &GameUi, x: f32, y: f32, p: (f32, f32)) -> bool {
+        let inside = |r: &[f32; 4]| p.0 >= r[0] && p.1 >= r[1] && p.0 < r[0] + r[2] && p.1 < r[1] + r[3];
+        let (w, h) = self.classic_size();
+        !self.modal
+            && self.anchor.is_none()
+            && self.drag.is_none()
+            && self.press.is_none()
+            && self.drop_open().is_none()
+            && inside(&[x, y, w, h])
+            && !self.classic_controls(gu, x, y).iter().any(|c| inside(&c.2))
+    }
+
     /// The pointer on the classic page at (x, y): the cursor follows it over controls, a click acts. Whether it is
     /// over a control, and what it did.
     pub fn pointer_classic(
