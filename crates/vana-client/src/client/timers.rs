@@ -16,6 +16,8 @@ pub enum Dock {
     Right,
     /// Top, beside the status icons, under the help bar.
     Top,
+    /// Where the player dragged it (client/moves.rs): it folds up to its heading.
+    Free,
 }
 
 impl Dock {
@@ -241,6 +243,8 @@ const GAUGE_X: f32 = 20.0;
 const SLIVER: f32 = 22.0;
 /// The top dock's drawer slides up into the help bar's foot.
 const TOP_EDGE: f32 = 48.0;
+/// A free window folded up.
+pub const FOLDED: f32 = 24.0;
 /// The slide takes 12 ticks.
 const SLIDE_TICKS: f32 = 12.0;
 const N: u32 = 0x8080_8080;
@@ -291,7 +295,20 @@ pub fn place(dock: Dock, sw: f32, sh: f32, icons: usize, log_top: f32, foot: f32
             let top = 50.0;
             Place { dock, x, y: top, max_h: ((sh * 0.45).min(log_top - 4.0) - top).max(0.0) }
         }
+        Dock::Free => Place { dock, x: 16.0, y: 122.0, max_h: sh - 16.0 },
     }
+}
+
+/// The place the player dragged a window of this width to, if any.
+pub fn free_place(w: &World, key: &str, width: f32, sw: f32, sh: f32) -> Option<Place> {
+    let (x, y) = w.lua.moves.at(key, (width, FOLDED), (sw, sh))?;
+    Some(Place { dock: Dock::Free, x, y, max_h: sh - 16.0 })
+}
+
+/// A free window's height at `slide` and its top: folded up to FOLDED, and whole above the screen's bottom.
+pub fn free_fold(p: &Place, h: f32, slide: f32) -> (f32, f32) {
+    let h = FOLDED + (h - FOLDED) * ease(slide.clamp(0.0, 1.0));
+    (h, p.y.min(p.max_h + 16.0 - h).max(0.0))
 }
 
 fn clock(left: f32) -> String {
@@ -366,7 +383,7 @@ pub fn draw_panel(
     if lines.is_empty() {
         return None;
     }
-    let h = (lines.iter().map(line_h).sum::<f32>() + 2.0 * PAD).max(48.0);
+    let mut h = (lines.iter().map(line_h).sum::<f32>() + 2.0 * PAD).max(48.0);
     let (mut x, mut y) = (p.x, if p.dock == Dock::Right { p.y - h } else { p.y });
     let e = 1.0 - ease(slide.clamp(0.0, 1.0));
     match p.dock {
@@ -374,10 +391,13 @@ pub fn draw_panel(
         Dock::Right => x += (sw - SLIVER - x) * e,
         // Into the help bar's foot (y 48): clipped there, so a faded top bar shows none of it.
         Dock::Top => y -= (y + h - (TOP_EDGE + SLIVER)) * e,
+        Dock::Free => (h, y) = free_fold(p, h, slide),
     }
     let mut hits = Vec::new();
     if p.dock == Dock::Top {
         gu.clip(Some([0.0, TOP_EDGE, sw, 1.0e5]));
+    } else if p.dock == Dock::Free && slide < 1.0 {
+        gu.clip(Some([x, y, WIDTH, h]));
     }
     gu.frame(x, y, WIDTH, h);
     // The drawer's arrow on its outer edge: pointing out of the screen while out, in while in.
@@ -387,7 +407,7 @@ pub fn draw_panel(
         Dock::Right => (x + 4.0, y + 6.0),
         // In: on the sliver below the help bar; out: the window's top right, clear of the rows.
         Dock::Top if inward => (x + WIDTH - 18.0, y + h - 18.0),
-        Dock::Top => (x + WIDTH - 18.0, y + 4.0),
+        Dock::Top | Dock::Free => (x + WIDTH - 18.0, y + 4.0),
     };
     match p.dock {
         Dock::Left => gu.sprite("menu    frames", if inward { 26 } else { 25 }, ax, ay, N),
@@ -399,15 +419,21 @@ pub fn draw_panel(
             gu.sprite_affine("menu    frames", 25, ax + dx, ay + dy, m, N);
             true
         }
+        Dock::Free => {
+            let (m, dx, dy) =
+                if inward { ([0.0, 1.0, -1.0, 0.0], 0.0, 18.0) } else { ([0.0, -1.0, 1.0, 0.0], 9.0, 0.0) };
+            gu.sprite_affine("menu    frames", 25, ax + dx, ay + dy, m, N);
+            true
+        }
     };
     let drawer = match p.dock {
         Dock::Left => [x + WIDTH - SLIVER, y, SLIVER, h.min(48.0)],
         Dock::Right => [x, y, SLIVER, h.min(48.0)],
         Dock::Top if inward => [x, y + h - SLIVER, WIDTH, SLIVER],
-        Dock::Top => [x + WIDTH - 24.0, y, 24.0, 24.0],
+        Dock::Top | Dock::Free => [x + WIDTH - 24.0, y, 24.0, 24.0],
     };
     hits.push((Hit::Drawer, drawer));
-    if slide <= 0.0 {
+    if slide <= 0.0 && p.dock != Dock::Free {
         gu.clip(None);
         return Some((visible(p.dock, [x, y, WIDTH, h]), hits));
     }
@@ -512,7 +538,7 @@ pub fn prepare(gu: &GameUi, w: &mut World, sw: f32, sh: f32, foot: f32) {
         return;
     }
     let secs = sections(w);
-    let place = base_place(gu, w, sw, sh, foot);
+    let place = free_place(w, super::moves::TIMERS, WIDTH, sw, sh).unwrap_or_else(|| base_place(gu, w, sw, sh, foot));
     let t = 40.0 - (w.started.elapsed().as_secs_f32() * 60.0) % 40.0;
     let pulse = if t <= 20.0 { t } else { 40.0 - t } * 0.05;
     w.timers.frame = Some(Prepared { secs, place, pulse, small: w.game.get(0x99) & 4 != 0 });
@@ -526,7 +552,9 @@ pub fn base_place(gu: &GameUi, w: &World, sw: f32, sh: f32, foot: f32) -> Place 
         Some([lx, ly, lw, _]) if lx + lw > sw - 16.0 - WIDTH => foot.min(ly),
         _ => foot,
     };
-    place(Dock::of(w.timers_dock), sw, sh, icon_count(w), log_top, foot, w.minimap_rect)
+    // A minimap the player dragged pushes nothing aside.
+    let mini = w.minimap_rect.filter(|_| !w.lua.moves.places.contains_key(super::moves::MINIMAP));
+    place(Dock::of(w.timers_dock), sw, sh, icon_count(w), log_top, foot, mini)
 }
 
 /// Draws what `prepare` set up (after the HUD's clear, before the party / target windows and the menus).
@@ -691,6 +719,14 @@ mod tests {
         // Folded: the heading alone.
         let (l, hidden) = lines(&secs, 0b001, all);
         assert_eq!((l.len(), hidden), (8, [2, 0, 0]));
+    }
+
+    /// A dragged window stays whole above the screen's bottom and folds up to its heading.
+    #[test]
+    fn free() {
+        let p = Place { dock: Dock::Free, x: 100.0, y: 700.0, max_h: 784.0 };
+        assert_eq!(free_fold(&p, 200.0, 1.0), (200.0, 600.0));
+        assert_eq!(free_fold(&p, 200.0, 0.0), (FOLDED, 700.0));
     }
 
     #[test]

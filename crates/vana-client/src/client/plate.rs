@@ -3,7 +3,7 @@
 
 use super::net::{Marks, PlateExtra};
 
-/// Ours: the AI players' badge, in the modern UI only (no fontshp glyph).
+/// Ours: the AI players' badge (no fontshp glyph: the classic UI draws the modern one's picture).
 pub const AI: u8 = 0xb8;
 
 /// An AI player's name without the "[AI]" our server puts before it: the badge says it. Nobody else can have brackets.

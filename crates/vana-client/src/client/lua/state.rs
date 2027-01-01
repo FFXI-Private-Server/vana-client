@@ -22,6 +22,8 @@ pub(super) struct FrameInfo {
     pub focused: bool,
     /// The HUD elements drawn last frame in window pixels: (mod, element, x y w h).
     pub hud_rects: Vec<(String, String, [f32; 4])>,
+    /// How far the classic UI drew each mod's HUD elements from their own place last frame, in UI units (moves.rs).
+    pub hud_moved: std::collections::BTreeMap<String, (f32, f32)>,
     /// Native HUD pieces and modern panels hidden (ui.native.hide): name -> the mods hiding it.
     pub hidden: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
     /// Modern panels mods placed, scaled or faded (ui.native.place): panel -> (mod, place).

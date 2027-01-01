@@ -81,6 +81,7 @@ mod lifts;
 mod listsearch;
 mod logwin;
 mod map;
+mod mapbtn;
 mod mapmark;
 mod modsui;
 mod myroom;
@@ -2531,11 +2532,11 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
             let p = entity_plate(*id, e);
             let (mut prefix, icon) = plate::prefix(&p);
             let mut name = name;
-            if world.modern
-                && p.pc
-                && let Some(short) = plate::ai_name(&name).map(str::to_owned)
-            {
-                prefix.insert(0, plate::AI);
+            let ai = p.pc && plate::ai_name(&name).is_some();
+            if let Some(short) = plate::ai_name(&name).filter(|_| ai).map(str::to_owned) {
+                if world.modern {
+                    prefix.insert(0, plate::AI);
+                }
                 name = short.into();
             }
             if world.modern {
@@ -2553,7 +2554,11 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
                     m,
                 );
             } else {
-                gu.name_plate(&prefix, &name, x, y, scale, faded(tint), pulse, faded(icon), plate::stars(&p));
+                let left =
+                    gu.name_plate(&prefix, &name, x, y, scale, faded(tint), pulse, faded(icon), plate::stars(&p));
+                if ai {
+                    modern::plates::ai_badge(gu, left, y, scale, pulse, m);
+                }
             }
         }
     }
@@ -4203,14 +4208,14 @@ fn world_hud(
         world.chat.unmark(2, 0);
         world.rem_open_at = None;
     }
-    minimap::prepare(gu, world, sw);
+    minimap::prepare(gu, world, sw, sh);
     // The modern layer draws the Timers, the minimap and the map overlay itself.
     if !world.modern {
         let foot = timers_foot(gu, world, sw, sh);
         timers::prepare(gu, world, sw, sh, foot);
         let base = timers::base_place(gu, world, sw, sh, foot);
-        regime::prepare(gu, world, base);
-        skillchain::prepare(world, base);
+        regime::prepare(world, base, sw, sh);
+        skillchain::prepare(world, base, sw, sh);
     }
     // FUN_100e8b80 (from the name colours, every frame): record 0 is ours, so a solo 0x0DF lands.
     world.party.refresh_self(world.my_id, world.my_index, &world.name, world.pos_zone);
@@ -4471,6 +4476,9 @@ fn world_hud(
     }
     if world.lua.hides("target") {
         st.target = None;
+    }
+    if !world.modern {
+        world.map_button = mapbtn::draw(gu, world, sw, sh);
     }
     if !world.lua.hides("timers") {
         timers::draw(gu, &mut world.timers, sw);
@@ -5546,6 +5554,20 @@ fn world_hud(
         .map(|x| *x.1)
         .collect();
     blockers.extend(mod_hud);
+    // A press on a docked panel, the minimap or a mod's bars, with no window over it, takes it along (client/moves.rs).
+    if !world.modern
+        && input.pressed
+        && !world.lua.moves.holding()
+        && let Some(p) = input.pointer
+        && !world.over_mod_hud.iter().any(|r| moves::inside(r, p))
+        && !lua::window_under(&world.lua, p, true)
+        && let Some((key, at)) = moves::under(world, p, sw)
+    {
+        world.lua.moves.grab(&key, p, at);
+    }
+    if !world.modern {
+        blockers.extend(mapbtn::pointer(world, gu, input.pointer, input.clicked, &blockers));
+    }
     // The Timers window under every other window: its clicks only where none is over it.
     blockers.extend(timers::pointer(world, gu, input.pointer, input.clicked, &blockers));
     blockers.extend(regime::pointer(world, gu, input.pointer, input.clicked, &blockers));
@@ -8768,6 +8790,8 @@ struct World {
     /// an unsaved zoom.
     minimap: Option<map::Overlay>,
     minimap_rect: Option<[f32; 4]>,
+    /// The classic UI's Map button.
+    map_button: mapbtn::MapButton,
     minimap_frame: Option<minimap::Frame>,
     minimap_dock: u32,
     minimap_size: u32,
@@ -9753,6 +9777,13 @@ impl App {
             w.condense = self.cfg.modern_condense;
             w.chat.set_fold(self.cfg.modern_ui && self.cfg.modern_condense);
             w.window_opacity = self.cfg.window_opacity.clone();
+            // A new Position in Extras wins over where they were dragged.
+            if w.timers_dock != self.cfg.timers_dock {
+                w.lua.moves.forget(&[moves::TIMERS, moves::REGIME, moves::SKILLCHAINS]);
+            }
+            if w.minimap_dock != self.cfg.minimap_dock {
+                w.lua.moves.forget(&[moves::MINIMAP]);
+            }
             w.timers_dock = self.cfg.timers_dock;
             (w.minimap_dock, w.minimap_size) = (self.cfg.minimap_dock, self.cfg.minimap_size);
         }
@@ -11382,6 +11413,7 @@ impl App {
                             ability_calc: HashMap::new(),
                             minimap: None,
                             minimap_rect: None,
+                            map_button: Default::default(),
                             minimap_frame: None,
                             minimap_dock: self.cfg.minimap_dock,
                             minimap_size: self.cfg.minimap_size,
@@ -15913,7 +15945,9 @@ impl App {
         let (sw, sh) = (size[0] as f32 * k.0, size[1] as f32 * k.1);
         !w.modern
             && !w.ui_hidden
-            && (lua::window_under(&w.lua, p, true) || w.settings.as_ref().is_some_and(|s| s.under(gu, p, sw, sh)))
+            && (lua::window_under(&w.lua, p, true)
+                || moves::under(w, p, sw).is_some()
+                || w.settings.as_ref().is_some_and(|s| s.under(gu, p, sw, sh)))
     }
 
     fn mouse_button(&mut self, button: MouseButton, pressed: bool, consumed: bool) {

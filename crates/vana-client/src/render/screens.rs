@@ -887,7 +887,7 @@ pub fn sprite_tint(ui: &UiFile, lib: &str, k: usize) -> u32 {
 
 /// A name plate (FUN_10084b20): fontshp glyphs scaled by (sx, sy), each advancing its full width,
 /// centred on x and hanging down from y (the letters' top edge, min y 0, sits on the anchor), alpha blended
-/// (the pass sets SRCALPHA / INVSRCALPHA).
+/// (the pass sets SRCALPHA / INVSRCALPHA). Returns its left edge.
 pub fn push_name_plate(
     b: &mut UiBatch,
     ui: &UiFile,
@@ -899,8 +899,8 @@ pub fn push_name_plate(
     sy: f32,
     tint: u32,
     icon_tint: u32,
-) {
-    let Some(lib) = ui.lib("font    fontshp") else { return };
+) -> f32 {
+    let Some(lib) = ui.lib("font    fontshp") else { return x };
     // FUN_10086210: rank bytes 0xc8..0xcd become 0xa9 and 0 / 1 / 2 stars 0xaa, the recruiter 0xac gets its star 0xad.
     enum G {
         Letter(usize),
@@ -995,6 +995,7 @@ pub fn push_name_plate(
             }
         }
     }
+    x0
 }
 
 /// FUN_10086900: line 2, 16 glyph units above the name: the job master stars (glyph 0xad) small, big, small.

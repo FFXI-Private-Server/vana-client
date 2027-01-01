@@ -724,6 +724,16 @@ pub(super) fn run_unfiltered(w: &mut World, line: &str, mode: Mode) {
         w.ui_edit = !w.ui_edit;
         return;
     }
+    // In the classic UI windows are dragged without an editor; `reset` puts them back.
+    if first.eq_ignore_ascii_case("/uiedit") {
+        if line.split_whitespace().nth(1).is_some_and(|a| a.eq_ignore_ascii_case("reset")) {
+            w.lua.moves.reset();
+            w.chat.push("The add-on windows are back in their places.");
+        } else {
+            w.chat.push("Drag an add-on's window with the left mouse button. /uiedit reset puts them all back.");
+        }
+        return;
+    }
     // Ours (not retail; the modern UI's mode presets): /uimodes opens or closes their editor.
     if first.eq_ignore_ascii_case("/uimodes") && w.modern {
         w.uimodes_open = !w.uimodes_open;

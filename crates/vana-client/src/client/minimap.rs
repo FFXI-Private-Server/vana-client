@@ -43,7 +43,7 @@ pub struct Frame {
 
 /// Each frame before the Timers: the map for where we stand (another zone opens it again, another page follows), and
 /// the rect it takes when it draws (hidden in events, under the map window, without a map).
-pub fn prepare(gu: &GameUi, w: &mut World, sw: f32) {
+pub fn prepare(gu: &GameUi, w: &mut World, sw: f32, sh: f32) {
     w.minimap_rect = None;
     w.minimap_frame = None;
     // The bundled Minimap mod's window (panel minimap) asks for it.
@@ -67,7 +67,13 @@ pub fn prepare(gu: &GameUi, w: &mut World, sw: f32) {
     let side = SIZES[w.minimap_size.min(2) as usize];
     let menu = w.menu.map(|_| sw - 128.0);
     let column = [menu, gu.edge_column(sw, 50.0, 50.0 + side)].into_iter().flatten().reduce(f32::min);
-    let rect = place(w.minimap_dock, w.minimap_size, sw, icons, column);
+    let mut rect = place(w.minimap_dock, w.minimap_size, sw, icons, column);
+    // Where the player dragged it (the classic UI; the modern layer places its own).
+    if !w.modern
+        && let Some((x, y)) = w.lua.moves.at(super::moves::MINIMAP, (side, side), (sw, sh))
+    {
+        (rect[0], rect[1]) = (x, y);
+    }
     let facing = w.net.me.lock().map_or(0.0, |m| event::rad_of(m.dir));
     let (dots, tips) = w
         .lua

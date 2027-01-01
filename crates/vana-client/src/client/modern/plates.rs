@@ -250,6 +250,15 @@ fn badges(prefix: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The AI player's badge in the classic UI, just left of a retail plate that starts at `left` (ours).
+pub fn ai_badge(gu: &mut GameUi, left: f32, y: f32, scale: [f32; 2], pulse: f32, shade: [f32; 3]) {
+    let Some(key) = badge(gu, super::super::plate::AI) else { return };
+    let d = EM * scale[1];
+    let [r, g, b] = shade.map(|k| k.min(1.0));
+    let at = (left - d - 3.0 * scale[0], y + 5.5 * scale[1] - d / 2.0);
+    gu.image_rect(&key, at.0.round(), at.1.round(), d, d, [r, g, b, pulse.clamp(0.0, 1.0)]);
+}
+
 /// A badge's image in the UI pass, uploaded once; None for a byte without one.
 fn badge(gu: &mut GameUi, b: u8) -> Option<String> {
     let key = format!("badge {b:02x}");

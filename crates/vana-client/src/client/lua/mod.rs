@@ -2129,6 +2129,46 @@ impl Host {
         self.info.borrow_mut().hud_rects.extend(rects);
     }
 
+    /// The rect, in UI units, a mod's HUD elements took as last drawn.
+    fn hud_mod_rect(&self, id: &str) -> Option<[f32; 4]> {
+        let f = self.info.borrow();
+        let (x, y) = f.k;
+        f.hud_rects
+            .iter()
+            .filter(|r| r.0 == id)
+            .map(|r| [r.2[0] * x, r.2[1] * y, (r.2[0] + r.2[2]) * x, (r.2[1] + r.2[3]) * y])
+            .reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+            .map(|r| [r[0], r[1], r[2] - r[0], r[3] - r[1]])
+    }
+
+    /// How far the classic UI draws the mods' bars from their own place, kept whole on the screen (client/moves.rs).
+    pub(super) fn hud_offsets(&self) -> std::collections::BTreeMap<String, (f32, f32)> {
+        let mut out = std::collections::BTreeMap::new();
+        for id in super::moves::HUD_MODS {
+            let Some(&[mut x, mut y]) = self.moves.places.get(&format!("hud:{id}")) else { continue };
+            if let Some(r) = self.hud_mod_rect(id) {
+                let f = self.info.borrow();
+                let was = f.hud_moved.get(id).copied().unwrap_or_default();
+                let (bx, by) = (r[0] - was.0, r[1] - was.1);
+                x = x.min(f.window[0] * f.k.0 - r[2] - bx).max(-bx);
+                y = y.min(f.window[1] * f.k.1 - r[3] - by).max(-by);
+            }
+            out.insert(id.to_string(), (x, y));
+        }
+        out
+    }
+
+    /// The mod whose bars the pointer is on: its key in client/moves.rs and how far they are moved.
+    pub(in crate::client) fn hud_mod_under(&self, p: (f32, f32)) -> Option<(String, (f32, f32))> {
+        if self.all_hidden.get() {
+            return None;
+        }
+        super::moves::HUD_MODS.iter().find_map(|id| {
+            self.hud_mod_rect(id).filter(|r| super::moves::inside(r, p))?;
+            Some((format!("hud:{id}"), self.info.borrow().hud_moved.get(*id).copied().unwrap_or_default()))
+        })
+    }
+
     /// The modern UI's pixels per point while it draws (hud.screen's ui_scale there), else none.
     pub(in crate::client) fn set_modern_scale(&self, ppp: Option<f32>) {
         self.info.borrow_mut().modern_ppp = ppp;
@@ -2626,6 +2666,24 @@ mod tests {
         assert!(window_under(&host, c, true) && !window_under(&host, c, false));
         assert!(at["c"].0 < 1000.0 && at["c"].1 == 120.0);
         assert!(window_under(&host, (310.0, 205.0), false) && !window_under(&host, (310.0, 190.0), true));
+    }
+
+    /// A mod's bars the player dragged are drawn that far from their place, never off the screen.
+    #[test]
+    fn hud_mods_moved() {
+        let mut host = classic_host(vec![]);
+        host.info.borrow_mut().hud_rects = vec![
+            ("player-bars".into(), "hp".into(), [400.0, 450.0, 100.0, 10.0]),
+            ("player-bars".into(), "mp".into(), [520.0, 440.0, 100.0, 20.0]),
+            ("dialogue-bubbles".into(), "body".into(), [0.0, 0.0, 50.0, 50.0]),
+        ];
+        assert!(host.hud_offsets().is_empty());
+        assert_eq!(host.hud_mod_under((410.0, 455.0)), Some(("hud:player-bars".into(), (0.0, 0.0))));
+        assert_eq!(host.hud_mod_under((10.0, 10.0)), None);
+        host.moves.places.insert("hud:player-bars".into(), [-100.0, 50.0]);
+        assert_eq!(host.hud_offsets()["player-bars"], (-100.0, 50.0));
+        host.moves.places.insert("hud:player-bars".into(), [-900.0, 5000.0]);
+        assert_eq!(host.hud_offsets()["player-bars"], (-400.0, 800.0 - 460.0));
     }
 
     /// Under a rect of World::over_mod_hud a HUD-layer window takes no pointer, unless a press or a drag on it
