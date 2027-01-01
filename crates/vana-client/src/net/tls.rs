@@ -350,7 +350,7 @@ pub fn connect_pinned(store: &Path, host: &str, port: u16) -> Result<TlsStream> 
                 // The built-in key: trust-server can't forget it, a newer client brings the new one.
                 if builtin_pin(host).as_ref() == Some(want) {
                     bail!(
-                        "this is not the FFXI Online server's certificate: expected {}, sent {}. Someone may be \
+                        "this is not the VanaOnline server's certificate: expected {}, sent {}. Someone may be \
                          intercepting the connection. Check https://ffxi.online for news or a newer client.",
                         describe(want),
                         describe(&sent)

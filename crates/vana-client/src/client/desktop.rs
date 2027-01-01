@@ -105,7 +105,7 @@ fn entry(menu: bool) -> Result<String> {
     let home = home_exe();
     let exe = if home.is_file() { home } else { std::env::current_exe()? };
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName={NAME}\nGenericName=FINAL FANTASY XI client\nComment=Play on the FFXI Online server\nExec={}\nIcon={APP_ID}\nTerminal=false\nCategories=Game;RolePlaying;\nStartupWMClass={APP_ID}\n{}",
+        "[Desktop Entry]\nType=Application\nName={NAME}\nGenericName=FINAL FANTASY XI client\nComment=Play on the VanaOnline server\nExec={}\nIcon={APP_ID}\nTerminal=false\nCategories=Game;RolePlaying;\nStartupWMClass={APP_ID}\n{}",
         quoted(&exe),
         if menu { "" } else { "NoDisplay=true\n" }
     ))

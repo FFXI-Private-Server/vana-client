@@ -404,17 +404,17 @@ impl Item {
     }
 }
 
-/// The New Year's Ring, FFXI Online's own item: the game's Jubilee Ring, which nothing gives there.
+/// The New Year's Ring, VanaOnline's own item: the game's Jubilee Ring, which nothing gives there.
 const NEW_YEARS_RING: u32 = 27593;
 
-/// The items FFXI Online made its own: the game's files know them under another name.
+/// The items VanaOnline made its own: the game's files know them under another name.
 fn custom(it: &mut Item) {
     if it.id == NEW_YEARS_RING {
         it.name = "New Year's Ring".into();
         it.article = 0;
         it.singular = "New Year's ring".into();
         it.plural = "New Year's rings".into();
-        it.description = "Dec. 31 to Jan. 5: Experience points x2\nCustom item, only on FFXI Online".into();
+        it.description = "Dec. 31 to Jan. 5: Experience points x2\nCustom item, only on VanaOnline".into();
     }
 }
 

@@ -60,11 +60,11 @@ pub fn existing(picked: &Path) -> Result<PathBuf> {
 /// What closing the client does to the step under way.
 fn closing_note(phase: &str) -> &'static str {
     if phase.starts_with("Downloading") {
-        "Closing FFXI Online stops this; the download resumes next time."
+        "Closing VanaOnline stops this; the download resumes next time."
     } else if phase.starts_with("Unpacking") || phase.starts_with("Installing") {
-        "Closing FFXI Online stops this; installing starts over next time (the download is kept)."
+        "Closing VanaOnline stops this; installing starts over next time (the download is kept)."
     } else if phase.starts_with("Updating") || phase.starts_with("Checking") {
-        "Closing FFXI Online stops this; the update picks up where it left off next time."
+        "Closing VanaOnline stops this; the update picks up where it left off next time."
     } else {
         ""
     }
@@ -279,7 +279,7 @@ impl FirstRun {
                                         ui.label(egui::RichText::new("The game files are installed and up to date.").size(17.0));
                                     }
                                     ui.add_space(12.0);
-                                    check(ui, m, &mut self.menu, "Add FFXI Online to the application menu", 16.0);
+                                    check(ui, m, &mut self.menu, "Add VanaOnline to the application menu", 16.0);
                                     check(ui, m, &mut self.shortcut, "Add a shortcut to the desktop", 16.0);
                                     if !self.note.is_empty() {
                                         ui.label(egui::RichText::new(&self.note).weak());
