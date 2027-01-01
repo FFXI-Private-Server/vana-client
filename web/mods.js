@@ -91,9 +91,9 @@ const THANKS = {
 const FIXED = ['dialogue-bubbles', 'map-overlay', 'map-notes', 'zone-banner'];
 /** A phone has room and buttons for few: these are always on, those can be chosen, and the rest is not there at all. */
 const ALWAYS = phone ? ['timestamps', 'zone-banner'] : FIXED;
-const CHOICE = ['chat-alerts', 'target-info'];
+const CHOICE = ['chat-alerts', 'target-info', 'instant-ah'];
 /** On the first time a character plays; the player can switch them off. */
-const FIRST = phone ? [] : ['dps', 'battle-text'];
+const FIRST = phone ? ['instant-ah'] : ['dps', 'battle-text', 'instant-ah'];
 const MODS = phone ? [['Mods', EVERY.flatMap(([, l]) => l).filter(([id]) => CHOICE.includes(id))]] : EVERY;
 const KEY = 'ffxi-mods', MET = 'ffxi-mods-met';
 const all = new Map(MODS.flatMap(([, l]) => l.map((m) => [m[0], m])));
