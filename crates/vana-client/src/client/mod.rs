@@ -82,6 +82,8 @@ mod lamps;
 mod lifts;
 mod listsearch;
 mod logwin;
+#[cfg(any(target_arch = "wasm32", test))]
+mod lost;
 mod map;
 mod mapbtn;
 mod mapmark;
@@ -8079,6 +8081,9 @@ struct World {
     log2: logwin::LogWin,
     log2_up: bool,
     hud_top: hudtop::HudTop,
+    /// The server's silence, and when it was last looked at (client/lost.rs).
+    #[cfg(target_arch = "wasm32")]
+    silence: (lost::Silence, Option<Instant>),
     /// Who sent us tells, most recent first (Ctrl+R).
     tells: Vec<String>,
     /// Battle message table, names and colours (loaded in the background).
@@ -10081,6 +10086,21 @@ impl App {
 
     /// Back to the login screen. The world entry (or the world) left the lobby faded out, so the fade starts over;
     /// an error waits in the OK window.
+    /// The server has dropped the session: the world closes and the page starts over.
+    #[cfg(target_arch = "wasm32")]
+    fn end_if_lost(&mut self) {
+        let now = Instant::now();
+        let Phase::World(w) = &mut self.phase else { return };
+        let dt = w.silence.1.replace(now).map_or(0.0, |t| (now - t).as_secs_f32());
+        let s = &w.net.stats;
+        let quiet = s.now_ms().saturating_sub(s.last_rx_ms.load(std::sync::atomic::Ordering::Relaxed));
+        if w.silence.0.step(std::time::Duration::from_millis(quiet), dt) {
+            self.status = "The connection to the server was lost.".into();
+            self.back_to_login(true);
+            crate::web::lost();
+        }
+    }
+
     fn back_to_login(&mut self, error: bool) {
         if let Phase::World(w) = &mut self.phase {
             // The world's effect voices go with it; dropped unsent, the loops played on in the lobby.
@@ -10980,6 +11000,8 @@ impl App {
                             log2: logwin::LogWin::second(),
                             log2_up: false,
                             hud_top: Default::default(),
+                            #[cfg(target_arch = "wasm32")]
+                            silence: Default::default(),
                             tells: Vec::new(),
                             battle: None,
                             pending: Vec::new(),
@@ -22211,6 +22233,8 @@ impl ApplicationHandler for App {
                 if crate::web::take_regain() {
                     self.relight();
                 }
+                #[cfg(target_arch = "wasm32")]
+                self.end_if_lost();
                 self.redraw();
                 if self.ui_drawn
                     && self.cfg.tool("0021") != 0

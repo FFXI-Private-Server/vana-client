@@ -88,6 +88,7 @@ footer a { color: #a9b3d6; }
 #wait button { font: inherit; font-weight: 700; padding: 10px 24px; margin: 12px 8px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
 #wait button:hover { background: #ffe09a; }
 #wait a { color: #ffe4a0; }
+#wait #lost { padding: 10px 16px; color: #ffe4a0; border: 1px solid #f3cf7a; border-radius: 5px; }
 #linux { max-width: 44rem; }
 #linux pre { margin: 12px 0; padding: 12px 14px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; background: #060b1f; border: 1px solid #3a4a80; border-radius: 5px; user-select: all; }
 /* Phones (touch.js): the game takes the whole screen; the site's header comes back with the pad's menu button. */
@@ -181,6 +182,7 @@ footer a { color: #a9b3d6; }
 <div id="wait">
 <h1>Play now without installing</h1>
 <div id="ask">
+<p id="lost" role="status" hidden>You were disconnected from the server. Press Play now to log in again.</p>
 <p>Log in with your game account, or <a href="/signup">create one</a> first.</p>
 <p><button id="go" autofocus onclick="this.dataset.early = 1; this.textContent = 'Loading…'">Play now</button> <button type="button" id="gopad" hidden>Play with on-screen controller</button></p>
 <p id="which" hidden>Pick “Play now” if you have real buttons: a controller, a keyboard or a handheld like the ROG Ally or Steam Deck.</p>

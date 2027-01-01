@@ -378,6 +378,25 @@ async function start() {
   const save = (last) => { keep(db); kept?.follow(last).catch((e) => console.warn(e)); };
   setInterval(() => { save(false); mods.follow(); }, 2000);
   addEventListener('pagehide', () => save(true));
+  // The server has been silent for a minute (client/lost.rs): the page starts over, with its Play button. Not before it
+  // can be loaded again, when it is the player's own internet that is gone.
+  globalThis.vanaLost = async () => {
+    if (over) return;
+    over = true;
+    awake?.release().catch(() => {});
+    say('The connection to the server was lost.');
+    document.getElementById('wait').hidden = false;
+    try { sessionStorage.setItem('vana-lost', '1'); } catch { /* only the message is missing then */ }
+    save(true);
+    await pause(1500);
+    for (;;) {
+      try { if ((await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' })).ok) break; } catch { /* still offline */ }
+      say('The connection to the server was lost. Waiting for your internet to come back…');
+      again.hidden = false;
+      await pause(4000);
+    }
+    location.reload();
+  };
   // A phone may never come back to a page it put away.
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(true); });
   const look = firstLook();
@@ -396,6 +415,10 @@ async function start() {
 // The page is opened to play, so the downloads begin at once, but not for someone who saves data. The click starts the
 // game, which also lets the page play sound.
 if (globalThis.crossOriginIsolated && navigator.gpu && !navigator.connection?.saveData) download().catch(() => {});
+try {
+  document.getElementById('lost').hidden = !sessionStorage.getItem('vana-lost');
+  sessionStorage.removeItem('vana-lost');
+} catch { /* no message */ }
 const go = document.getElementById('go'), goPad = document.getElementById('gopad');
 goPad.hidden = document.getElementById('which').hidden = !touch;
 // A phone has no buttons of its own: the on-screen controller comes first there.

@@ -14,6 +14,13 @@ extern "C" {
     fn console_warn(s: &str);
     #[wasm_bindgen(js_namespace = console, js_name = error)]
     fn console_error(s: &str);
+    #[wasm_bindgen(js_namespace = globalThis, js_name = vanaLost)]
+    fn page_lost();
+}
+
+/// The server is gone: the page closes the game and offers a new start.
+pub(crate) fn lost() {
+    page_lost();
 }
 
 impl log::Log for ConsoleLog {
