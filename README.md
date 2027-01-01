@@ -1,10 +1,11 @@
-<p align="center"><img src="assets/vana-client.png" alt="FFXI Online icon" width="160"></p>
+<p align="center"><img src="assets/vana-client.png" alt="VanaOnline icon" width="160"></p>
 
-# FFXI Online client
+# VanaOnline client
 
-The client for the [FFXI Online](https://ffxi.online) server: [vana-client](https://github.com/lenonk/vana-client) by
+The client for the [VanaOnline](https://ffxi.online) server: [vana-client](https://github.com/lenonk/vana-client) by
 Lenon Kitchens (MIT License) with our server, its key, our name and our own updates built in. Everything ours is in
-`crates/vana-client/src/brand.rs`. Settings and data are in a folder named `ffxi-online`, so vana-client itself can be
+`crates/vana-client/src/brand.rs`. The mods of the browser version (`web/mods.js`) come with it
+(`client/bundled.rs`). Settings and data are in a folder named `ffxi-online`, so vana-client itself can be
 installed beside it.
 
 vana-client's own README follows.

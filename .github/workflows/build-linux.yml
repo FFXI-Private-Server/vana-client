@@ -1,4 +1,4 @@
-# Last asked for: 2026-12-30, the colours of effects on their target.
+# Last asked for: 2027-01-01, the mods of the browser version come with the program.
 # The Linux release binaries. On its own, so a change here or a failure rebuilds nothing else; release-builds.yml
 # starts it with the others.
 name: Build Linux

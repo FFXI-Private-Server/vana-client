@@ -1967,6 +1967,7 @@ impl GameUi {
     }
 
     /// The graphics device is a new one: everything goes up again as it is drawn.
+    #[cfg(target_arch = "wasm32")]
     pub fn relight(&mut self) {
         (self.renderer, self.scene_depth, self.modern_frame) = (None, None, None);
         self.images.clear();

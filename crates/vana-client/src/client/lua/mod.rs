@@ -4520,6 +4520,24 @@ pub(in crate::client) fn clear_grants_for_mod(id: &str) {
     }
 }
 
+/// Turns on `settings`, a mod's own switches, in its files for every character (client/bundled.rs).
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::client) fn switch_on(id: &str, settings: &[&str]) {
+    let dir = data_dir().join(id);
+    let file = dir.join("settings.json");
+    let mut v = read_json(&file);
+    if !v.is_object() {
+        v = serde_json::json!({});
+    }
+    for s in settings {
+        v[*s] = true.into();
+    }
+    let _ = std::fs::create_dir_all(&dir);
+    if let Err(e) = std::fs::write(&file, serde_json::to_vec_pretty(&v).unwrap_or_default()) {
+        log::warn!("lua mod {id}: saving {}: {e}", file.display());
+    }
+}
+
 /// Gives an installed mod every permission its manifest asks for (a standard mod installed from our list).
 pub(in crate::client) fn grant_manifest(dir: &std::path::Path) {
     let Ok(m) = manifest::read(dir) else { return };

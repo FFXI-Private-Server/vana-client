@@ -2,6 +2,8 @@
 
 mod actmotion;
 mod border;
+#[cfg(not(target_arch = "wasm32"))]
+mod bundled;
 mod chair;
 mod charlnk;
 mod chaticons;
@@ -22744,7 +22746,8 @@ pub fn web_app(cfg: Config) -> impl ApplicationHandler {
     App::new(cfg, Drive::default())
 }
 
-pub fn run(cfg: Config, drive: Drive) -> Result<()> {
+pub fn run(mut cfg: Config, drive: Drive) -> Result<()> {
+    bundled::settle(&mut cfg);
     if desktop::supported()
         && let Err(e) = desktop::settle()
     {

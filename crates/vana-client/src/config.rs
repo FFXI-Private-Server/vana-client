@@ -513,6 +513,8 @@ pub struct Config {
     pub game: crate::gamecfg::GameConfig,
     /// DAT overlays (not retail; dat::overlay): folders under mods_dir(), highest priority first.
     pub mods: Vec<ModRef>,
+    /// The mods that came with the client and were put in the mods folder once (client/bundled.rs).
+    pub bundled_mods: Vec<String>,
     /// Not retail (docs/modern-ui.md): the modern UI layer instead of the retail HUD windows it replaces, its panels'
     /// places by character, then panel, and the chat window's font size in points.
     pub modern_ui: bool,
@@ -907,6 +909,7 @@ impl Default for Config {
             cam_keys_y: 0,
             auto_sort: 0,
             mods: Vec::new(),
+            bundled_mods: Vec::new(),
             modern_ui: true,
             modern_scale: 60,
             modern_opacity: 0.85,
