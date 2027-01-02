@@ -28,24 +28,37 @@
 html, body { margin: 0; height: 100%; background: #0b1330; color: #e8dfc8; font: 17px/1.5 "Alegreya Sans", system-ui, sans-serif; }
 body { display: flex; flex-direction: column; }
 /* The site's header and footer (app/layout.tsx there). The footer goes away once the game starts. */
-.top { flex: none; display: flex; flex-wrap: wrap; gap: 0 22px; align-items: center; justify-content: space-between; padding: 6px max(16px, (100% - 1120px) / 2); border-bottom: 1px solid #ffffff1c; background: #0a0f22; }
-.top nav { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.top { flex: none; display: flex; flex-wrap: wrap; gap: 4px 20px; align-items: center; justify-content: space-between; padding: 6px max(16px, (100% - 1320px) / 2); border-bottom: 1px solid #ffffff1c; background: #0a0f22; }
+.top nav { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.top nav a, .drop summary { padding: 3px 0; border-bottom: 2px solid transparent; }
 .top nav a { color: #eef1fb; text-decoration: none; }
-.top nav a:hover { color: #f2cf7a; text-decoration: underline; }
+.top nav a:hover, .drop summary:hover, .drop[open] > summary { border-color: #7e8cc0; }
+.top nav .cta { padding: 3px 12px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; font-weight: 700; }
+.top nav .cta:hover { background: #ffe09a; }
+.top .menu { display: none; font: inherit; padding: 4px 14px; border: 1px solid #7e8cc0; border-radius: 5px; background: none; color: #eef1fb; cursor: pointer; }
 #full { flex: none; font: inherit; font-weight: 700; line-height: 1.3; padding: 4px 14px; border: 0; border-radius: 5px; background: #f3cf7a; color: #1c1605; cursor: pointer; }
 #full:hover { background: #ffe09a; }
 #full[hidden], .phone #full { display: none; } /* phones have it on the pad */
-@media (max-width: 860px) { html:not(.phone) .top nav { order: 1; flex-basis: 100%; } } /* the button stays at the top right */
 .drop { position: relative; }
 .drop summary { list-style: none; cursor: pointer; color: #eef1fb; user-select: none; }
 .drop summary::-webkit-details-marker { display: none; }
 .drop summary::after { content: ""; display: inline-block; width: .4em; height: .4em; margin: 0 .1em .2em .4em; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.drop summary:hover, .drop[open] summary { color: #f2cf7a; }
 /* Over the game, which comes later in the page. */
 .drop div { position: absolute; z-index: 5; top: calc(100% + 6px); left: -14px; display: grid; min-width: 11.5rem; padding: 8px; background: linear-gradient(#263a80, #121a42); border: 1px solid #c9d2f0; border-radius: 6px; box-shadow: inset 0 0 0 2px #0a0f22, 0 10px 30px #0008; }
-@media (max-width: 720px) { .top { position: relative; } .drop { position: static; } .drop div { left: 16px; right: 16px; grid-template-columns: 1fr 1fr; } }
-.drop div a { padding: 5px 10px; border-radius: 4px; white-space: nowrap; }
-.drop div a:hover { background: #ffffff1c; text-decoration: none; }
+.top nav .drop div a { padding: 5px 10px; border: 0; border-radius: 4px; white-space: nowrap; }
+.top nav .drop div a:hover { background: #ffffff1c; }
+@media (max-width: 1250px) { .top nav { order: 1; flex-basis: 100%; } .top .brand { margin-right: auto; } } /* a line of its own; the buttons stay at the top right */
+/* As on the site: a Menu button, and the menus open in place. */
+@media (max-width: 860px) {
+  .top { position: relative; }
+  .top .menu { display: block; }
+  .top nav { display: none; order: 1; flex-basis: 100%; max-height: 62vh; overflow: auto; }
+  .top nav[data-open=true] { display: grid; justify-items: start; padding: 6px 0; }
+  .top nav .drop { width: 100%; }
+  .top nav .drop summary { width: fit-content; }
+  .top nav .drop div { position: static; margin: 4px 0; background: #0a0f22; box-shadow: none; }
+  #options { position: static; }
+}
 #options[hidden] { display: none; }
 #options > div { left: auto; right: -14px; width: min(46rem, 92vw); max-height: min(70vh, 40rem); overflow: auto; gap: 10px; user-select: none; }
 #options p { margin: 2px 8px; font-size: 15px; color: #c9d2f0; }
@@ -76,7 +89,7 @@ footer a { color: #a9b3d6; }
 .foot h2 { font: 17px/1.2 Marcellus, Palatino, serif; margin: 0 0 6px; color: #eef1fb; }
 .foot nav a { display: block; width: fit-content; max-width: 100%; overflow-wrap: anywhere; text-decoration: none; padding: 2px 0; }
 .foot nav a:hover { color: #f2cf7a; text-decoration: underline; }
-@media (max-width: 720px) { .foot { grid-template-columns: 1fr 1fr; } .foot .brand { grid-column: 1 / -1; } .top nav { gap: 0 14px; } }
+@media (max-width: 720px) { .foot { grid-template-columns: 1fr 1fr; } .foot .brand { grid-column: 1 / -1; } }
 /* The page decides the size, whatever the client asks for: it follows the space under the header. */
 #game { position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important; outline: none; }
 #wait { position: relative; display: grid; place-content: center; text-align: center; background: #0b1330; padding: 24px; }
@@ -154,7 +167,8 @@ footer a { color: #a9b3d6; }
 <!-- In new tabs: the game runs in this one. -->
 <header class="top">
 <a target="_blank" rel="noopener" href="/" class="brand"><svg viewBox="-100 -100 200 200" aria-hidden="true"><g transform="rotate(0)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(45)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(90)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(135)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(180)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(225)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(270)"><path d="M0 -98L-14 -38L0 -12Z" fill="#ffe6a6"></path><path d="M0 -98L14 -38L0 -12Z" fill="#c8973a"></path></g><g transform="rotate(315)"><path d="M0 -74L-12 -34L0 -12Z" fill="#ffe6a6"></path><path d="M0 -74L12 -34L0 -12Z" fill="#c8973a"></path></g></svg><span>Vana<b>Online</b></span></a>
-<nav aria-label="Main"><a target="_blank" rel="noopener" href="/">Home</a><a target="_blank" rel="noopener" href="/news">News</a><a target="_blank" rel="noopener" href="/online">Who’s online</a><details class="drop"><summary>Look up</summary><div><a target="_blank" rel="noopener" href="/items">Items</a><a target="_blank" rel="noopener" href="/wiki/missions">Missions</a><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/monsters">Monsters</a><a target="_blank" rel="noopener" href="/npcs">NPCs</a><a target="_blank" rel="noopener" href="/zones">Zones</a><a target="_blank" rel="noopener" href="/spells">Magic</a><a target="_blank" rel="noopener" href="/summons">Summons</a><a target="_blank" rel="noopener" href="/recipes">Recipes</a></div></details><a target="_blank" rel="noopener" href="/auction">Auction house</a><a target="_blank" rel="noopener" href="/wiki">Wiki</a><a target="_blank" rel="noopener" href="/account">My account</a></nav>
+<button type="button" class="menu" aria-expanded="false" aria-controls="site-nav">Menu</button>
+<nav id="site-nav" aria-label="Main"><a target="_blank" rel="noopener" href="/news">News</a><details class="drop"><summary>Play Now</summary><div><a target="_blank" rel="noopener" href="/play/">Play now without installing</a><a target="_blank" rel="noopener" href="/download">Ways to play</a></div></details><details class="drop"><summary>Events</summary><div><a target="_blank" rel="noopener" href="/wiki/events/new-year">New Year event</a><a target="_blank" rel="noopener" href="/wiki/events">All server events</a><a target="_blank" rel="noopener" href="/wiki/lottery">Daily lottery</a><a target="_blank" rel="noopener" href="/wiki/events/daily-hunt">Daily hunt</a><a target="_blank" rel="noopener" href="/wiki/events/invasion">Weekend invasion</a><a target="_blank" rel="noopener" href="/wiki/events/garrison">Garrison</a><a target="_blank" rel="noopener" href="/wiki/events/riddles">Riddles</a><a target="_blank" rel="noopener" href="/wiki/events/clamming-contest">Clamming contest</a><a target="_blank" rel="noopener" href="/wiki/events/points-shop">Points shop</a></div></details><details class="drop"><summary>Server</summary><div><a target="_blank" rel="noopener" href="/online">Who&#x27;s online</a><a target="_blank" rel="noopener" href="/status">Server status</a><a target="_blank" rel="noopener" href="/leaderboards">Leaderboards</a><a target="_blank" rel="noopener" href="/wiki/ai-players">AI players</a><a target="_blank" rel="noopener" href="/wiki/hardcore">Hardcore mode</a><a target="_blank" rel="noopener" href="/wiki/auction-prices">Auction bot prices</a><a target="_blank" rel="noopener" href="/about">About</a></div></details><details class="drop"><summary>Look up</summary><div><a target="_blank" rel="noopener" href="/players">Players</a><a target="_blank" rel="noopener" href="/items">Items</a><a target="_blank" rel="noopener" href="/monsters">Monsters</a><a target="_blank" rel="noopener" href="/npcs">NPCs</a><a target="_blank" rel="noopener" href="/zones">Zones</a><a target="_blank" rel="noopener" href="/spells">Magic</a><a target="_blank" rel="noopener" href="/summons">Summons</a><a target="_blank" rel="noopener" href="/weapon-skills">Weapon skills</a><a target="_blank" rel="noopener" href="/abilities">Abilities</a><a target="_blank" rel="noopener" href="/traits">Traits</a><a target="_blank" rel="noopener" href="/recipes">Recipes</a><a target="_blank" rel="noopener" href="/auction">Auction house</a></div></details><details class="drop"><summary>Guides</summary><div><a target="_blank" rel="noopener" href="/wiki/jobs">Jobs</a><a target="_blank" rel="noopener" href="/skillchains">Skillchains</a><a target="_blank" rel="noopener" href="/wiki/macros">Macros</a><a target="_blank" rel="noopener" href="/wiki/missions">Missions</a><a target="_blank" rel="noopener" href="/wiki/quests">Quests</a><a target="_blank" rel="noopener" href="/wiki/crafting">Crafting</a><a target="_blank" rel="noopener" href="/wiki/fishing">Fishing</a><a target="_blank" rel="noopener" href="/wiki/gathering">Gathering</a><a target="_blank" rel="noopener" href="/wiki/chocobo-digging">Chocobo digging</a><a target="_blank" rel="noopener" href="/wiki/clamming">Clamming</a></div></details><details class="drop"><summary>Community</summary><div><a target="_blank" rel="noopener" href="/chat">Game chat</a><a target="_blank" rel="noopener" href="https://discord.gg/etBnWAFtwV">Discord</a></div></details><a target="_blank" rel="noopener" href="/wiki">Wiki</a><a target="_blank" rel="noopener" href="/login">Log in</a><a target="_blank" rel="noopener" href="/signup" class="cta">Create account</a></nav>
 <details class="drop" id="options" hidden><summary>Options</summary><div></div></details>
 <button type="button" id="full" hidden>Go full screen</button>
 </header>
@@ -162,14 +176,57 @@ footer a { color: #a9b3d6; }
 {
   // The header's menus close when something else is clicked or picked, or with Escape, and give the keys back to the game.
   const play = () => { if (document.getElementById('wait')?.hidden) document.getElementById('game').focus(); };
-  const drops = [...document.querySelectorAll('.drop')];
-  for (const drop of drops) {
-    const close = () => { drop.open = false; play(); };
-    addEventListener('pointerdown', (e) => { if (drop.open && !drop.contains(e.target)) close(); }, true);
-    addEventListener('keydown', (e) => { if (drop.open && e.key === 'Escape') { e.stopImmediatePropagation(); close(); } }, true);
-    drop.addEventListener('click', (e) => { if (e.target.closest('a')) close(); });
-    drop.addEventListener('toggle', () => { if (!drop.open && drop.contains(document.activeElement)) close(); });
-  }
+  const top = document.querySelector('.top'), nav = document.getElementById('site-nav'), menu = top.querySelector('.menu');
+  const opened = () => top.querySelector('.drop[open]');
+  const close = (drop) => { drop.open = false; play(); };
+  const showNav = (on) => { nav.dataset.open = on; menu.ariaExpanded = on; menu.textContent = on ? 'Close' : 'Menu'; if (!on) play(); };
+  menu.addEventListener('click', () => showNav(nav.dataset.open !== 'true'));
+  addEventListener('pointerdown', (e) => {
+    const drop = opened();
+    if (drop && !drop.contains(e.target)) close(drop);
+    if (nav.dataset.open === 'true' && !top.contains(e.target)) showNav(false);
+  }, true);
+  addEventListener('keydown', (e) => {
+    const drop = opened();
+    if (e.key !== 'Escape' || !drop && nav.dataset.open !== 'true') return;
+    e.stopImmediatePropagation();
+    if (drop) close(drop); else showNav(false);
+  }, true);
+  top.addEventListener('click', (e) => {
+    if (!e.target.closest('a')) return;
+    const drop = opened();
+    if (drop) close(drop);
+    if (nav.dataset.open === 'true') showNav(false);
+  });
+  top.addEventListener('toggle', (e) => { if (!e.target.open && e.target.contains(document.activeElement)) play(); }, true);
+
+  // The menus above are a copy. The site's own, with what it shows to whoever is logged in, take their place when they come.
+  const copied = (a) => {
+    const link = document.createElement('a');
+    link.href = new URL(a.getAttribute('href'), location.origin).href;
+    link.textContent = a.textContent;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    if (a.className === 'cta') link.className = 'cta';
+    return link;
+  };
+  const sites = async () => {
+    const answer = await fetch('/about');
+    if (!answer.ok) return;
+    const from = new DOMParser().parseFromString(await answer.text(), 'text/html').getElementById('site-nav');
+    if (!from?.querySelector('.drop') || opened()) return;
+    nav.replaceChildren(...[...from.children].flatMap((e) => {
+      if (e.matches('a[href]')) return [copied(e)];
+      if (!e.matches('.drop')) return [];
+      const drop = document.createElement('details'), name = document.createElement('summary'), list = document.createElement('div');
+      drop.className = 'drop';
+      name.textContent = e.querySelector('button').textContent;
+      list.append(...[...e.querySelectorAll('a[href]')].map(copied));
+      drop.append(name, list);
+      return [drop];
+    }));
+  };
+  sites().catch((e) => console.warn('the site\'s menus:', e.message));
 
   // Only the game fills the screen, without this header. The game needs Escape itself, so where the browser allows it
   // (Chrome, Edge) a short press goes to the game and holding it leaves full screen. The browser says so on screen.
