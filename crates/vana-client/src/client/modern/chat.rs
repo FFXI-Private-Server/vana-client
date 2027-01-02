@@ -308,11 +308,19 @@ fn shrinks(chosen: Option<bool>, condense: bool) -> bool {
     chosen.unwrap_or(condense)
 }
 
-/// The settings by the button (`at`, on the screen): the font size, the window's min lines and whether it gets down to
+/// The min and max lines of a window with room for `room` lines, its Minimum Lines `min`, on a screen of `screen`.
+fn line_limits(min: f32, room: f32, screen: f32) -> (f32, f32) {
+    let min = min.min(screen.floor().max(1.0));
+    (min, room.floor().clamp(1.0, 24.0).max(min))
+}
+
+/// The settings by the button (`button`, on the screen): the font size, the window's min lines and whether it gets down to
 /// them, the battle lines on All, their merging, the tabs shown (All always). Closed by the button or a click
 /// elsewhere; true when one changed.
-fn settings(p: &mut Panels, at: Rect) -> bool {
+fn settings(p: &mut Panels, button: Rect) -> bool {
     let (ctx, m) = (p.ctx, p.m);
+    let at = m.chat_settings_at.get().unwrap_or(button);
+    m.chat_settings_at.set(Some(at));
     let mut changed = false;
     // Below the button, or above it when the chat window sits in the screen's lower half.
     let up = at.center().y > ctx.content_rect().center().y;
@@ -385,10 +393,11 @@ fn settings(p: &mut Panels, at: Rect) -> bool {
         });
     let r = shown.inner;
     let away = ctx.input(|i| {
-        i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !r.contains(p) && !at.contains(p))
+        i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| !r.contains(p) && !button.contains(p))
     });
     if away {
         m.chat_settings.set(false);
+        m.chat_settings_at.set(None);
     }
     changed
 }
@@ -760,20 +769,24 @@ pub fn panel(p: &mut Panels, w: &mut World) {
     let wrap = wrap_width(room);
     let row = p.ctx.fonts_mut(|f| f.row_height(&font));
     let mut rule = w.log_rule;
-    rule.cfg.max = (room.y / row).floor().clamp(1.0, 24.0);
-    rule.cfg.min = rule.cfg.min.min(rule.cfg.max);
+    // Minimum Lines counts over the size the window was dragged to (as far as the screen has room).
+    let screen = p.ctx.content_rect().height() * 0.8 / row;
+    (rule.cfg.min, rule.cfg.max) = line_limits(rule.cfg.min, room.y / row, screen);
     rule.focused |= m.arranging.replace(false);
     // Condense off, or retail's fixed size (0x0e): always at its full size, whatever Escape and the time take off.
     let held = !shrinks(*p.chat_shrink, *p.condense) || w.game.get(0x0e) != 0;
     rule.focused |= held;
-    // The settings popup opens the window fully (a click on a setting did, and moved the popup from under the pointer).
-    // The pointer over the window and its right-click menu hold it as it is (lines being selected must not fold away).
+    // The settings popup holds the window as it is (it went with the window when that folded away), and so do the
+    // pointer over it and its right-click menu (lines being selected must not fold away).
     let over = p.ctx.pointer_hover_pos().is_some_and(|q| m.rects.borrow().get("chat").is_some_and(|r| r.contains(q)));
     rule.stacked |= m.chat_settings.get() || over || m.chat_menu.borrow().is_some();
     let stamps = (w.game.get(0xb5), w.stamp_all_lines);
     let ml = &mut w.modern_log;
-    if std::mem::take(&mut ml.fill) | held | m.chat_settings.get() {
+    let new_min = ml.min.replace(rule.cfg.min).is_some_and(|n| n != rule.cfg.min);
+    if std::mem::take(&mut ml.fill) | held {
         ml.anim.fill(&rule.cfg);
+    } else if new_min && m.chat_settings.get() {
+        ml.anim.rest(&rule.cfg);
     }
     ml.anim.chat_line(rule.typing, &rule.cfg);
     let key = (wrap.to_bits(), font.size.to_bits(), tab);
@@ -1109,6 +1122,7 @@ fn full(p: &mut Panels, w: &mut World) {
     }
     if button.1 {
         m.chat_settings.set(!m.chat_settings.get());
+        m.chat_settings_at.set(None);
     }
     *p.chat_hidden = hidden;
     if r.is_some() && m.chat_settings.get() && settings(p, button.0) {
@@ -1363,6 +1377,7 @@ pub fn draw(p: &mut Panels, v: &ChatView, s: Shown, lift: bool) {
     }
     if button.1 {
         m.chat_settings.set(!m.chat_settings.get());
+        m.chat_settings_at.set(None);
     }
     *p.chat_hidden = hidden;
     if r.is_some() && m.chat_settings.get() && settings(p, button.0) {
@@ -1408,6 +1423,14 @@ mod tests {
     fn old_condense_holds_the_window() {
         assert!(super::shrinks(None, true) && !super::shrinks(None, false));
         assert!(super::shrinks(Some(true), false) && !super::shrinks(Some(false), true));
+    }
+
+    /// A min over the window's own size makes it grow; one over the screen stops there.
+    #[test]
+    fn minimum_lines_over_the_window() {
+        assert_eq!(super::line_limits(4.0, 3.6, 30.0), (4.0, 4.0));
+        assert_eq!(super::line_limits(2.0, 8.7, 30.0), (2.0, 8.0));
+        assert_eq!(super::line_limits(20.0, 3.0, 12.5), (12.0, 12.0));
     }
 
     #[test]

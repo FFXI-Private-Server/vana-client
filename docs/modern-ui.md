@@ -620,7 +620,8 @@ Milestone 1:
   names (a status id) rather than prints is kept as it is. Live: Warcry with a bot in the party.
 - The chat window's own size settings (2027-01-02, user report: the box condensed with Condense off; that switch only
   merged battle lines): Minimum Lines (game config 0x10, default 2) and Condense (config `modern_chat_shrink`), off
-  holding the window at its full size. The merging is its own switch, Merge Hits (`modern_condense`). An old Condense
+  holding the window at its full size. A min over the size the window was dragged to makes it that tall; a click on it
+  shows at once (the popup stays where it opened). The merging is its own switch, Merge Hits (`modern_condense`). An old Condense
   off counts for both until one is chosen.
 - The target panel's name in retail's name colour (FUN_1008db40 as the plates: unclaimed monster pale yellow, our
   party's claim red, another's magenta).

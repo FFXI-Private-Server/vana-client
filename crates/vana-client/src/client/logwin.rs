@@ -330,6 +330,8 @@ pub struct ModernLog {
     pub shown: Option<f32>,
     /// The full log just closed: open at the max lines (its text stays in view rather than folding away).
     pub fill: bool,
+    /// The min lines of the last frame: a new one shows at once while the settings are open.
+    pub min: Option<f32>,
 }
 
 impl LogAnim {
@@ -408,6 +410,11 @@ impl LogAnim {
     /// FUN_10162ef0: open at the max lines (open ticks = ticks per line x max).
     pub fn fill(&mut self, cfg: &LogCfg) {
         self.open = Self::period(cfg) * cfg.max as i32;
+    }
+
+    /// Ours: open at the min lines, one at least (the chat settings' Minimum Lines as it is clicked).
+    pub fn rest(&mut self, cfg: &LogCfg) {
+        self.open = Self::period(cfg) * cfg.min.max(1.0) as i32;
     }
 
     /// The open ticks against two periods: the chat line keeps the log open only up to 2 lines (asm 0x1016280f).
@@ -1300,6 +1307,15 @@ mod tests {
             l.lines()
         };
         assert_eq!((cfg.min, down(false), down(true)), (2.0, 2, cfg.max as usize));
+        // A new min shows at once, more lines or fewer, while the settings hold the window.
+        let mut l = LogAnim::default();
+        let mut at = |min: f32| {
+            let cfg = LogCfg { min, ..cfg };
+            l.rest(&cfg);
+            l.run(&LogRule { stacked: true, cfg, ..Default::default() }, 300);
+            l.lines()
+        };
+        assert_eq!([at(3.0), at(4.0), at(2.0), at(0.0)], [3, 4, 2, 1]);
     }
 
     /// FUN_101626e0 at stock 30 fps (2 ticks a frame): one line slides 14 12 11 9 8 6 4 3 1 0 px; two lines enter

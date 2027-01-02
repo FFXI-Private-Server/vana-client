@@ -136,6 +136,8 @@ pub struct Modern {
     /// The chat window's tab and whether its settings are open.
     chat_tab: std::cell::Cell<u8>,
     chat_settings: std::cell::Cell<bool>,
+    /// Where the button stood when the settings opened: they stay there while the window under them changes its size.
+    chat_settings_at: std::cell::Cell<Option<Rect>>,
     /// Where each chat tab was last seen (the log's length then; chat.rs unread).
     chat_seen: std::cell::RefCell<[Option<usize>; 11]>,
     /// The login form's text size (lobby.rs), for the lobby's popups.
@@ -267,6 +269,7 @@ impl Modern {
             art: Art::load(ctx),
             chat_tab: Default::default(),
             chat_settings: Default::default(),
+            chat_settings_at: Default::default(),
             chat_seen: Default::default(),
             dragging: Default::default(),
             lobby_text: Default::default(),
