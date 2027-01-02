@@ -23,6 +23,7 @@ pub struct UiConfig {
     pub chat_hidden: Vec<String>,
     pub battle_in_all: bool,
     pub condense: bool,
+    pub chat_shrink: Option<bool>,
     pub scan_kinds: u8,
     pub favourites: Vec<String>,
     pub fav_strip: bool,
@@ -42,6 +43,7 @@ impl Default for UiConfig {
             chat_hidden: c.modern_chat_hidden,
             battle_in_all: c.modern_battle_in_all,
             condense: c.modern_condense,
+            chat_shrink: c.modern_chat_shrink,
             scan_kinds: c.modern_scan_kinds,
             favourites: Vec::new(),
             fav_strip: c.modern_fav_strip,
@@ -129,6 +131,7 @@ fn take(cfg: &Config, h: &Held) -> UiConfig {
         chat_hidden: cfg.modern_chat_hidden.clone(),
         battle_in_all: cfg.modern_battle_in_all,
         condense: cfg.modern_condense,
+        chat_shrink: cfg.modern_chat_shrink,
         scan_kinds: cfg.modern_scan_kinds,
         favourites: h.favourites.clone(),
         fav_strip: *h.fav_strip,
@@ -150,6 +153,7 @@ fn put(cfg: &mut Config, h: &mut Held, u: &UiConfig, favourites: bool) {
     cfg.modern_chat_hidden = u.chat_hidden.clone();
     (cfg.modern_battle_in_all, cfg.modern_condense, cfg.modern_scan_kinds) =
         (u.battle_in_all, u.condense, u.scan_kinds);
+    cfg.modern_chat_shrink = u.chat_shrink;
     if favourites {
         (*h.favourites, *h.fav_strip) = (u.favourites.clone(), u.fav_strip);
         cfg.modern_favourites.insert(h.name.to_string(), h.favourites.clone());

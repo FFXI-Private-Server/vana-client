@@ -2536,10 +2536,11 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
             let p = entity_plate(*id, e);
             let (mut prefix, icon) = plate::prefix(&p);
             let mut name = name;
-            let ai = p.pc && plate::ai_name(&name).is_some();
-            if let Some(short) = plate::ai_name(&name).filter(|_| ai).map(str::to_owned) {
+            let mark = plate::marked(&name).filter(|_| p.pc).map(|(badge, short)| (badge, short.to_owned()));
+            let badge = mark.as_ref().map(|m| m.0);
+            if let Some((badge, short)) = mark {
                 if world.modern {
-                    prefix.insert(0, plate::AI);
+                    prefix.insert(0, badge);
                 }
                 name = short.into();
             }
@@ -2560,8 +2561,8 @@ fn name_plates(gu: &mut GameUi, world: &World, sw: f32, sh: f32, view_proj: glam
             } else {
                 let left =
                     gu.name_plate(&prefix, &name, x, y, scale, faded(tint), pulse, faded(icon), plate::stars(&p));
-                if ai {
-                    modern::plates::ai_badge(gu, left, y, scale, pulse, m);
+                if let Some(b) = badge {
+                    modern::plates::mark_badge(gu, b, left, y, scale, pulse, m);
                 }
             }
         }

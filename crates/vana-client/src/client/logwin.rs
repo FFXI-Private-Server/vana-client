@@ -1287,6 +1287,21 @@ mod tests {
         assert_eq!(LogCfg::for_window(&v, true), LogCfg::for_window(&v, false));
     }
 
+    /// A quiet log goes down to the min lines (2 by default, ours) and no further, Escape or not; held at the full size
+    /// (the modern chat's Condense off) it stays there.
+    #[test]
+    fn quiet_log_keeps_its_min_lines() {
+        let cfg = LogCfg::default();
+        let down = |focused: bool| {
+            let mut l = LogAnim::default();
+            l.fill(&cfg);
+            let rule = LogRule { focused, shrink: true, cfg, ..Default::default() };
+            (0..40).for_each(|_| l.run(&rule, 300));
+            l.lines()
+        };
+        assert_eq!((cfg.min, down(false), down(true)), (2.0, 2, cfg.max as usize));
+    }
+
     /// FUN_101626e0 at stock 30 fps (2 ticks a frame): one line slides 14 12 11 9 8 6 4 3 1 0 px; two lines enter
     /// one after the other (the second shown once the first has slid); a backlog over 64 jumps to the newest.
     #[test]

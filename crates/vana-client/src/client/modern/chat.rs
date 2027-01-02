@@ -73,6 +73,8 @@ fn default_room(ctx: &egui::Context) -> Vec2 {
 }
 /// The font sizes the settings offer.
 const FONT_SIZES: std::ops::RangeInclusive<f32> = 10.0..=32.0;
+/// The min lines offered (game config 0x10's range).
+const MIN_LINES: std::ops::RangeInclusive<f32> = 0.0..=20.0;
 /// The tab row's height and the gap under it.
 const TAB_H: f32 = 26.0;
 /// How far the chat line's box reaches over its row, above and below.
@@ -229,21 +231,88 @@ fn tabs(ui: &mut Ui, m: &Modern, alpha: f32, unread: &[u32; 11], hidden: &[Strin
         let c = if resp.hovered() || open { Color32::WHITE } else { Color32::from_gray(205) };
         ui.painter().add(paint::image(&s, g.min, g.width(), c.gamma_multiply(alpha)));
     }
-    m.tip(ui, g, "Chat settings", "The font size, battle lines in All, their condensing, and which tabs show.");
+    m.tip(
+        ui,
+        g,
+        "Chat settings",
+        "The font size, how small the window gets while it is quiet, battle lines, and which tabs show.",
+    );
     (g, resp.clicked())
 }
 
-/// The settings by the button (`at`, on the screen): the font size, - and +, the battle lines on All, their condensing,
-/// the tabs shown (All always). Closed by the button or a click elsewhere; true when one changed.
-fn settings(
-    ctx: &egui::Context,
-    m: &Modern,
-    at: Rect,
-    size: &mut f32,
-    battle_in_all: &mut bool,
-    condense: &mut bool,
-    hidden: &mut Vec<String>,
-) -> bool {
+/// A setting's name at its row's left.
+fn setting_name(ui: &mut Ui, m: &Modern, name: &str) {
+    ui.spacing_mut().item_spacing.x = 8.0;
+    let (r, _) = ui.allocate_exact_size(vec2(112.0, 28.0), Sense::hover());
+    ui.painter().text(
+        pos2(r.min.x, r.center().y),
+        egui::Align2::LEFT_CENTER,
+        name,
+        FontId::proportional(m.theme.ui),
+        m.theme.color("text"),
+    );
+}
+
+/// A number with - and + (each only while its step stays in `range`): the new one when one was clicked.
+fn stepper(ui: &mut Ui, m: &Modern, name: &str, now: f32, range: &std::ops::RangeInclusive<f32>) -> Option<f32> {
+    let mut new = None;
+    ui.horizontal(|ui| {
+        setting_name(ui, m, name);
+        let mut step = |ui: &mut Ui, label: &str, d: f32| {
+            let (r, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
+            let can = range.contains(&(now + d));
+            let face = if !can {
+                "controls/button_disabled"
+            } else if resp.hovered() {
+                "controls/button_hover"
+            } else {
+                "controls/button_normal"
+            };
+            super::chrome::nine(ui.painter(), m, face, r, super::chrome::Scale::Fixed(0.5), Color32::WHITE);
+            let c = if can { m.theme.color("text") } else { m.theme.color("muted") };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, label, FontId::proportional(m.theme.title), c);
+            if can && resp.clicked() {
+                new = Some(now + d);
+            }
+        };
+        step(ui, "\u{2212}", -1.0);
+        let (r, _) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::hover());
+        ui.painter().text(
+            r.center(),
+            egui::Align2::CENTER_CENTER,
+            format!("{}", now as u32),
+            FontId::proportional(m.theme.ui),
+            m.theme.color("gold"),
+        );
+        step(ui, "+", 1.0);
+    });
+    new
+}
+
+/// A switch of two buttons: the new value when the other one was clicked.
+fn switch(ui: &mut Ui, m: &Modern, name: &str, now: bool, labels: [&str; 2]) -> Option<bool> {
+    let mut new = None;
+    ui.horizontal(|ui| {
+        setting_name(ui, m, name);
+        for (val, label) in [(true, labels[0]), (false, labels[1])] {
+            if super::craft::button(ui, m, label, 80.0, now == val, false) && now != val {
+                new = Some(val);
+            }
+        }
+    });
+    new
+}
+
+/// Whether the window gets smaller while it is quiet: as chosen, else as the one Condense switch of before.
+fn shrinks(chosen: Option<bool>, condense: bool) -> bool {
+    chosen.unwrap_or(condense)
+}
+
+/// The settings by the button (`at`, on the screen): the font size, the window's min lines and whether it gets down to
+/// them, the battle lines on All, their merging, the tabs shown (All always). Closed by the button or a click
+/// elsewhere; true when one changed.
+fn settings(p: &mut Panels, at: Rect) -> bool {
+    let (ctx, m) = (p.ctx, p.m);
     let mut changed = false;
     // Below the button, or above it when the chat window sits in the screen's lower half.
     let up = at.center().y > ctx.content_rect().center().y;
@@ -256,116 +325,51 @@ fn settings(
         .show(ctx, |ui| {
             let bg = ui.painter().add(egui::Shape::Noop);
             let inner = egui::Frame::NONE.inner_margin(super::MARGIN).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(96.0, 28.0), Sense::hover());
-                    ui.painter().text(
-                        pos2(r.min.x, r.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        "Font Size",
-                        FontId::proportional(m.theme.ui),
-                        m.theme.color("text"),
-                    );
-                    let now = *size;
-                    let mut step = |ui: &mut Ui, label: &str, d: f32| {
-                        let (r, resp) = ui.allocate_exact_size(vec2(28.0, 28.0), Sense::click());
-                        let can = FONT_SIZES.contains(&(now + d));
-                        let face = if !can {
-                            "controls/button_disabled"
-                        } else if resp.hovered() {
-                            "controls/button_hover"
-                        } else {
-                            "controls/button_normal"
-                        };
-                        super::chrome::nine(ui.painter(), m, face, r, super::chrome::Scale::Fixed(0.5), Color32::WHITE);
-                        let c = if can { m.theme.color("text") } else { m.theme.color("muted") };
-                        ui.painter().text(
-                            r.center(),
-                            egui::Align2::CENTER_CENTER,
-                            label,
-                            FontId::proportional(m.theme.title),
-                            c,
-                        );
-                        if can && resp.clicked() {
-                            *size += d;
-                            changed = true;
-                        }
-                    };
-                    step(ui, "\u{2212}", -1.0);
-                    let (r, _) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::hover());
-                    ui.painter().text(
-                        r.center(),
-                        egui::Align2::CENTER_CENTER,
-                        format!("{}", now as u32),
-                        FontId::proportional(m.theme.ui),
-                        m.theme.color("gold"),
-                    );
-                    step(ui, "+", 1.0);
-                });
+                if let Some(v) = stepper(ui, m, "Font Size", *p.chat_font, &FONT_SIZES) {
+                    *p.chat_font = v;
+                    changed = true;
+                }
+                ui.add_space(6.0);
+                if let Some(v) = stepper(ui, m, "Minimum Lines", *p.chat_min as f32, &MIN_LINES) {
+                    *p.chat_min = v as u32;
+                    changed = true;
+                }
+                ui.add_space(6.0);
+                // Off: the window stays at its full size (retail's fixed size, not its "reactive" one).
+                let shrink = shrinks(*p.chat_shrink, *p.condense);
+                if let Some(v) = switch(ui, m, "Condense", shrink, ["On", "Off"]) {
+                    *p.chat_shrink = Some(v);
+                    changed = true;
+                }
                 ui.add_space(6.0);
                 // The battle lines on All, or on the Battle tab alone (not retail).
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(96.0, 28.0), Sense::hover());
-                    ui.painter().text(
-                        pos2(r.min.x, r.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        "Battle in All",
-                        FontId::proportional(m.theme.ui),
-                        m.theme.color("text"),
-                    );
-                    for (val, label) in [(true, "Shown"), (false, "Hidden")] {
-                        if super::craft::button(ui, m, label, 80.0, *battle_in_all == val, false)
-                            && *battle_in_all != val
-                        {
-                            *battle_in_all = val;
-                            changed = true;
-                        }
-                    }
-                });
+                if let Some(v) = switch(ui, m, "Battle in All", *p.battle_in_all, ["Shown", "Hidden"]) {
+                    *p.battle_in_all = v;
+                    changed = true;
+                }
                 ui.add_space(6.0);
                 // An action's lines that differ only in their number as one line (BattleMod's condensing; not retail).
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(96.0, 28.0), Sense::hover());
-                    ui.painter().text(
-                        pos2(r.min.x, r.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        "Condense",
-                        FontId::proportional(m.theme.ui),
-                        m.theme.color("text"),
-                    );
-                    for (val, label) in [(true, "On"), (false, "Off")] {
-                        if super::craft::button(ui, m, label, 80.0, *condense == val, false) && *condense != val {
-                            *condense = val;
-                            changed = true;
-                        }
-                    }
-                });
+                if let Some(v) = switch(ui, m, "Merge Hits", *p.condense, ["On", "Off"]) {
+                    *p.chat_shrink = Some(shrink);
+                    *p.condense = v;
+                    changed = true;
+                }
                 ui.add_space(6.0);
                 // The tabs (not retail): each lit while it shows; a hidden tab's lines still show on All.
                 ui.horizontal_top(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (r, _) = ui.allocate_exact_size(vec2(96.0, 28.0), Sense::hover());
-                    ui.painter().text(
-                        pos2(r.min.x, r.center().y),
-                        egui::Align2::LEFT_CENTER,
-                        "Tabs",
-                        FontId::proportional(m.theme.ui),
-                        m.theme.color("text"),
-                    );
+                    setting_name(ui, m, "Tabs");
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
                         for row in (1..TABS.len()).collect::<Vec<_>>().chunks(3) {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 6.0;
                                 for &i in row {
-                                    let shown = tab_shown(hidden, i);
+                                    let shown = tab_shown(p.chat_hidden, i);
                                     if super::craft::button(ui, m, TABS[i].0, 104.0, shown, false) {
                                         if shown {
-                                            hidden.push(TABS[i].0.to_string());
+                                            p.chat_hidden.push(TABS[i].0.to_string());
                                         } else {
-                                            hidden.retain(|h| h != TABS[i].0);
+                                            p.chat_hidden.retain(|h| h != TABS[i].0);
                                         }
                                         changed = true;
                                     }
@@ -759,13 +763,16 @@ pub fn panel(p: &mut Panels, w: &mut World) {
     rule.cfg.max = (room.y / row).floor().clamp(1.0, 24.0);
     rule.cfg.min = rule.cfg.min.min(rule.cfg.max);
     rule.focused |= m.arranging.replace(false);
-    // The settings popup holds the window as it is (it went with the window when that folded away), and so do the
-    // pointer over it and its right-click menu (lines being selected must not fold away).
+    // Condense off, or retail's fixed size (0x0e): always at its full size, whatever Escape and the time take off.
+    let held = !shrinks(*p.chat_shrink, *p.condense) || w.game.get(0x0e) != 0;
+    rule.focused |= held;
+    // The settings popup opens the window fully (a click on a setting did, and moved the popup from under the pointer).
+    // The pointer over the window and its right-click menu hold it as it is (lines being selected must not fold away).
     let over = p.ctx.pointer_hover_pos().is_some_and(|q| m.rects.borrow().get("chat").is_some_and(|r| r.contains(q)));
     rule.stacked |= m.chat_settings.get() || over || m.chat_menu.borrow().is_some();
     let stamps = (w.game.get(0xb5), w.stamp_all_lines);
     let ml = &mut w.modern_log;
-    if std::mem::take(&mut ml.fill) {
+    if std::mem::take(&mut ml.fill) | held | m.chat_settings.get() {
         ml.anim.fill(&rule.cfg);
     }
     ml.anim.chat_line(rule.typing, &rule.cfg);
@@ -1104,10 +1111,7 @@ fn full(p: &mut Panels, w: &mut World) {
         m.chat_settings.set(!m.chat_settings.get());
     }
     *p.chat_hidden = hidden;
-    if r.is_some()
-        && m.chat_settings.get()
-        && settings(p.ctx, m, button.0, p.chat_font, p.battle_in_all, p.condense, p.chat_hidden)
-    {
+    if r.is_some() && m.chat_settings.get() && settings(p, button.0) {
         *p.changed = true;
     }
     chatsel::apply(m, w);
@@ -1361,10 +1365,7 @@ pub fn draw(p: &mut Panels, v: &ChatView, s: Shown, lift: bool) {
         m.chat_settings.set(!m.chat_settings.get());
     }
     *p.chat_hidden = hidden;
-    if r.is_some()
-        && m.chat_settings.get()
-        && settings(p.ctx, m, button.0, p.chat_font, p.battle_in_all, p.condense, p.chat_hidden)
-    {
+    if r.is_some() && m.chat_settings.get() && settings(p, button.0) {
         *p.changed = true;
     }
 }
@@ -1400,6 +1401,13 @@ mod tests {
         // The page is no longer among the lines kept.
         assert!(!pinned([9, 8], &[2, 3]));
         assert!(!pinned([], &[2, 3]));
+    }
+
+    /// Condense saved as off before the window had its own switch holds the window too, until one is chosen.
+    #[test]
+    fn old_condense_holds_the_window() {
+        assert!(super::shrinks(None, true) && !super::shrinks(None, false));
+        assert!(super::shrinks(Some(true), false) && !super::shrinks(Some(false), true));
     }
 
     #[test]

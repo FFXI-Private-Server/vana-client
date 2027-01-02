@@ -563,6 +563,8 @@ impl Modern {
         let mod_tabs = layout.values().any(|p| p.tab.as_deref().is_some_and(|h| h.starts_with("mod:")));
         *self.mod_keys.borrow_mut() = mod_tabs.then(|| w.lua.window_keys());
         let mut changed = false;
+        let min_was = w.game.get(0x10);
+        let mut chat_min = min_was;
         let mut p = Panels {
             m: self,
             ctx,
@@ -573,6 +575,8 @@ impl Modern {
             chat_font: &mut cfg.modern_chat_font,
             battle_in_all: &mut cfg.modern_battle_in_all,
             condense: &mut cfg.modern_condense,
+            chat_shrink: &mut cfg.modern_chat_shrink,
+            chat_min: &mut chat_min,
             chat_hidden: &mut cfg.modern_chat_hidden,
             folded: &mut cfg.modern_folded,
             scan_kinds: &mut cfg.modern_scan_kinds,
@@ -714,6 +718,9 @@ impl Modern {
         }
         self.dirty |= freeze;
         // The chat settings act at once (the world reads it as lines print).
+        if chat_min != min_was {
+            super::textcmd::cfg(w, 0x10, chat_min);
+        }
         w.condense = cfg.modern_condense;
         w.chat.set_fold(cfg.modern_condense);
         self.dirty |= changed;
@@ -839,6 +846,9 @@ struct Panels<'a> {
     battle_in_all: &'a mut bool,
     /// An action's battle lines merge (config modern_condense).
     condense: &'a mut bool,
+    /// The chat window gets smaller while it is quiet (config modern_chat_shrink), and its min lines then (0x10).
+    chat_shrink: &'a mut Option<bool>,
+    chat_min: &'a mut u32,
     /// The chat tabs hidden (config modern_chat_hidden).
     chat_hidden: &'a mut Vec<String>,
     folded: &'a mut std::collections::BTreeMap<String, bool>,
@@ -1301,6 +1311,8 @@ struct PanelState {
     chat_font: f32,
     battle_in_all: bool,
     condense: bool,
+    chat_shrink: Option<bool>,
+    chat_min: u32,
     chat_hidden: Vec<String>,
     folded: std::collections::BTreeMap<String, bool>,
     scan_kinds: u8,
@@ -1313,6 +1325,8 @@ impl Default for PanelState {
             chat_font: 15.0,
             battle_in_all: true,
             condense: true,
+            chat_shrink: None,
+            chat_min: 2,
             chat_hidden: Vec::new(),
             folded: Default::default(),
             scan_kinds: 7,
@@ -1339,6 +1353,8 @@ impl<'a> Panels<'a> {
             chat_font: &mut st.chat_font,
             battle_in_all: &mut st.battle_in_all,
             condense: &mut st.condense,
+            chat_shrink: &mut st.chat_shrink,
+            chat_min: &mut st.chat_min,
             chat_hidden: &mut st.chat_hidden,
             folded: &mut st.folded,
             scan_kinds: &mut st.scan_kinds,

@@ -6,9 +6,16 @@ use super::net::{Marks, PlateExtra};
 /// Ours: the AI players' badge (no fontshp glyph: the classic UI draws the modern one's picture).
 pub const AI: u8 = 0xb8;
 
-/// An AI player's name without the "[AI]" our server puts before it: the badge says it. Nobody else can have brackets.
-pub fn ai_name(name: &str) -> Option<&str> {
-    name.strip_prefix("[AI]").filter(|n| !n.is_empty())
+/// Ours: the skull of a player in Hardcore mode (drawn as `AI` is).
+pub const HARDCORE: u8 = 0xb9;
+
+/// The badge and the bare name of a player our server marks before the name: "[AI]" an AI player, "[H]" one in Hardcore
+/// mode. Nobody else can have brackets.
+pub fn marked(name: &str) -> Option<(u8, &str)> {
+    [("[AI]", AI), ("[H]", HARDCORE)]
+        .iter()
+        .find_map(|&(tag, badge)| name.strip_prefix(tag).map(|n| (badge, n)))
+        .filter(|(_, n)| !n.is_empty())
 }
 
 /// What the glyph chain reads off an actor.
@@ -192,6 +199,13 @@ mod tests {
 
     fn pc(m: Marks) -> Plate {
         Plate { pc: true, marks: Marks { alleg: 1, ..m }, ..Plate::default() }
+    }
+
+    #[test]
+    fn server_marks_become_badges() {
+        assert_eq!(marked("[AI]Bert"), Some((AI, "Bert")));
+        assert_eq!(marked("[H]Tenzen"), Some((HARDCORE, "Tenzen")));
+        assert!(["Bert", "[H]", "[AI]", "[X]Bert"].iter().all(|n| marked(n).is_none()));
     }
 
     #[test]

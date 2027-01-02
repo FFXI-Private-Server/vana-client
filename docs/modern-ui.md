@@ -210,7 +210,7 @@ Milestone 1:
   line joined to the title and the network to it until moved; the editor shows them whatever the menus do. The
   windows on the top edge stand under the boxes at the screen's top. The editor's window stays over everything.
 - The chat window runs the retail log's rule (logwin::LogAnim, shared with the retail log) on its wrapped rows:
-  a period per new row up to the lines its room holds, a row off every period down to the min lines, Escape, the
+  a period per new row up to the lines its room holds, a row off every period down to the min lines (ours: 2 by default, retail 0), Escape, the
   chat line's two rows (the line in the bottom row, an empty row above it), the eased height, the slide-in, the full
   log closing it. With no lines it goes on folding down through its tab row until it is gone, at the same rate
   (user's call: no fade). It sits on the screen's bottom and grows upward; moving or resizing a panel holds it open.
@@ -343,6 +343,8 @@ Milestone 1:
   Auto-sort sorts its bag (every part) and keeps it sorted as items come in (config auto_sort, saved); Manual Sort
   stops that and puts rows in order by hand (pick a row, then the row to put it at, within one part of a merged bag;
   Escape or Manual Sort ends it).
+- Hardcore players: the website's red skull (badge_b9) before the name in place of the server's "[H]", in both UIs, as
+  the AI players' badge for "[AI]" (2027-01-02).
 - Plate badges: the approved SVG set (assets/modern/badges) in place of retail's glyphs; the pearl tinted by its
   linkshell; rank stars, the recruiter star in its orb, the master stars above.
 - Icons: batches 1 and 2 (131) redrawn in VectorCraft and approved.
@@ -599,7 +601,7 @@ Milestone 1:
 - The Num+ status cursor (user report 2026-10-27: no box on the picked buff): the modern status icons box the cursor's
   icon in retail's orange-red (anc_equi), and Up / Down move by the panel's 10-icon rows (retail's 9 while classic).
   Live: Num+ twice boxes Protect, Right moves it to Shell, the top bar names it.
-- Condensed battle lines (2026-10-27, not retail; BattleMod's condensing): with the chat settings' "Condense: On"
+- Condensed battle lines (2026-10-27, not retail; BattleMod's condensing): with the chat settings' "Merge Hits: On"
   (config modern_condense, On by default), a 0x028 action's record lines that differ only in their number merge into
   the first one as it grows ("Lnxcsfix hits the Wild Rabbit for 18, 14 points of damage."), lines with no number into
   a count ("misses the Wild Rabbit. (x2)"). The action is the packet (Action::seq, numbered in on_action), so a melee
@@ -616,6 +618,10 @@ Milestone 1:
   table's plural ("Nine, Raven, and Koru take 50, 48, and 45 points of damage."; Who.plural), each name with its
   article; a possessive goes on every name ("Lnxcsfix's and Aurelie's attacks are enhanced."); a value the line
   names (a status id) rather than prints is kept as it is. Live: Warcry with a bot in the party.
+- The chat window's own size settings (2027-01-02, user report: the box condensed with Condense off; that switch only
+  merged battle lines): Minimum Lines (game config 0x10, default 2) and Condense (config `modern_chat_shrink`), off
+  holding the window at its full size. The merging is its own switch, Merge Hits (`modern_condense`). An old Condense
+  off counts for both until one is chosen.
 - The target panel's name in retail's name colour (FUN_1008db40 as the plates: unclaimed monster pale yellow, our
   party's claim red, another's magenta).
 - Cursor on movement (ours, not retail): Settings > Misc. > Keys Hide the Cursor, off, keeps the mouse cursor shown

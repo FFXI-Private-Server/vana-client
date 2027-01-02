@@ -195,7 +195,7 @@ pub fn draw(
 }
 
 /// The modern badges by retail's glyph byte (assets/modern/badges, from the VectorCraft set the user approved).
-const BADGES: [(u8, &[u8]); 33] = [
+const BADGES: [(u8, &[u8]); 34] = [
     (0x8e, include_bytes!("../../../assets/modern/badges/badge_8e.png")),
     (0x8f, include_bytes!("../../../assets/modern/badges/badge_8f.png")),
     (0x90, include_bytes!("../../../assets/modern/badges/badge_90.png")),
@@ -230,6 +230,8 @@ const BADGES: [(u8, &[u8]); 33] = [
     (0xb1, include_bytes!("../../../assets/modern/badges/badge_b1.png")),
     // Ours: an AI player (plate::AI).
     (0xb8, include_bytes!("../../../assets/modern/badges/badge_b8.png")),
+    // Ours: a player in Hardcore mode (plate::HARDCORE).
+    (0xb9, include_bytes!("../../../assets/modern/badges/badge_b9.png")),
 ];
 
 /// The prefix's badges in order: rank bytes 0xc8..0xcd as the sword and shield with their 0..2 stars (FUN_10086210),
@@ -243,16 +245,16 @@ fn badges(prefix: &[u8]) -> Vec<u8> {
                 out.extend((0..(c - 0xc8) % 3).map(|_| 0xaa));
             }
             0x96..=0x98 => out.push(0x96),
-            0x8e..=0xb1 | super::super::plate::AI => out.push(c),
+            0x8e..=0xb1 | super::super::plate::AI | super::super::plate::HARDCORE => out.push(c),
             _ => {}
         }
     }
     out
 }
 
-/// The AI player's badge in the classic UI, just left of a retail plate that starts at `left` (ours).
-pub fn ai_badge(gu: &mut GameUi, left: f32, y: f32, scale: [f32; 2], pulse: f32, shade: [f32; 3]) {
-    let Some(key) = badge(gu, super::super::plate::AI) else { return };
+/// An AI or Hardcore player's badge in the classic UI, just left of a retail plate that starts at `left` (ours).
+pub fn mark_badge(gu: &mut GameUi, b: u8, left: f32, y: f32, scale: [f32; 2], pulse: f32, shade: [f32; 3]) {
+    let Some(key) = badge(gu, b) else { return };
     let d = EM * scale[1];
     let [r, g, b] = shade.map(|k| k.min(1.0));
     let at = (left - d - 3.0 * scale[0], y + 5.5 * scale[1] - d / 2.0);
