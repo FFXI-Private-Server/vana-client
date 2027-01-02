@@ -9301,6 +9301,8 @@ pub struct App {
     creator: Option<creator::Creator>,
     creator_state: LoadState,
     dancer_loading: Option<(usize, usize)>,
+    /// The last race / face asked for didn't load.
+    dancer_failed: bool,
     /// Config-tool 0023 read as the creator opens: the 2-D portraits (creator::Portrait) instead of the 3D scene.
     creator_simple: bool,
     portrait: creator::Portrait,
@@ -9721,6 +9723,7 @@ impl App {
             creator: None,
             creator_state: LoadState::Idle,
             dancer_loading: None,
+            dancer_failed: false,
             creator_simple: false,
             portrait: Default::default(),
             opening,
@@ -10784,7 +10787,10 @@ impl App {
                     c.set_dancer(d);
                 }
                 // dancer_loading stays on the failed race / face, so it isn't asked for again every frame.
-                (Err(e), _) => log::warn!("creator dancer: {e:#}"),
+                (Err(e), _) => {
+                    log::warn!("creator dancer: {e:#}");
+                    self.dancer_failed = true;
+                }
                 _ => self.dancer_loading = None,
             },
             Task::Select(Err(e), _) => {
@@ -11909,7 +11915,10 @@ impl App {
                                 LEAVES_LOBBY => CreatorNext::LeaveLobby,
                                 _ => CreatorNext::World,
                             };
-                            self.creator_ok = self.game_ui.as_ref().map(|g| (g.error_text(3000 + code as u32), next));
+                            self.creator_ok = self
+                                .game_ui
+                                .as_ref()
+                                .map(|g| (creator::name_error(g.error_text(3000 + code as u32), code), next));
                         }
                     }
                 }
@@ -17902,6 +17911,28 @@ impl App {
                     // the dancer shows); Config has no game screen yet.
                     _ => {}
                 }
+                // Ours, not retail's: the files can take a minute to download the first time, so the black scene
+                // says what it waits for.
+                if *screen == LobbyScreen::Create
+                    && !self.creator_simple
+                    && let Some(text) = creator::waiting(
+                        self.creator_state == LoadState::Failed || self.dancer_failed,
+                        self.creator.as_ref().and_then(|c| c.wants()),
+                        (*race, *face as usize / 2),
+                    )
+                {
+                    egui::Area::new(egui::Id::unique("creator waiting"))
+                        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                        .interactable(false)
+                        .show(ctx, |ui| {
+                            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                                ui.label(
+                                    egui::RichText::new(text)
+                                        .size((ctx.content_rect().height() / 28.0).clamp(18.0, 48.0)),
+                                );
+                            });
+                        });
+                }
                 // FUN_10241200: hnbackwi behind the log-in's run and its error, over the title's scene.
                 if self.backdrop == Some(Backdrop::Login)
                     && let Some(gu) = self.game_ui.as_mut()
@@ -18944,6 +18975,7 @@ impl App {
                     && let Some(index) = self.index.clone()
                 {
                     self.dancer_loading = Some(want);
+                    self.dancer_failed = false;
                     // FUN_10036b40: the old music fades while the race loads; it starts with the performance.
                     if let Some(a) = &mut self.audio {
                         a.prepare_music(crate::dat::dancer::creator::BGM[want.0.min(7)] as u32);

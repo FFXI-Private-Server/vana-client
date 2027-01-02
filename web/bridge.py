@@ -18,6 +18,9 @@ import asyncio, base64, hashlib, json, sys, time
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 BIG = 1 << 20
 IDLE = 300
+# A browser answers each ping by itself, so a quiet connection of a page still open never reaches IDLE: somebody can
+# take their time over a new character.
+PING = 60
 
 
 def ports(table):
@@ -99,7 +102,7 @@ class Bridge:
                 await sw.drain()
 
         try:
-            await first(back(), out())
+            await first(back(), out(), pings(w))
         finally:
             sw.close()
 
@@ -117,6 +120,13 @@ class Bridge:
                 t.sendto(m)
         finally:
             t.close()
+
+
+async def pings(w):
+    while True:
+        await asyncio.sleep(PING)
+        w.write(frame(9, b""))
+        await w.drain()
 
 
 async def first(*work):

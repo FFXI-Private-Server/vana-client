@@ -597,6 +597,23 @@ pub fn name_refused(filter: Option<&crate::poldic::NameFilter>, name: &[u8]) -> 
     filter.is_some_and(|f| f.creator_refuses(name))
 }
 
+/// What the creator's scene waits for, None once the dancer shown is the one picked.
+pub fn waiting(failed: bool, shown: Option<(usize, usize)>, want: (usize, usize)) -> Option<&'static str> {
+    match (failed, shown) {
+        (_, Some(s)) if s == want => None,
+        (true, _) => Some("This character couldn't be loaded. Choose another face or race, or go back and try again."),
+        _ => Some("Loading your character. This can take a minute the first time."),
+    }
+}
+
+/// Retail's popup for a refused name, and why: the lobby has one code for a name in use and one its word filter caught.
+pub fn name_error(text: String, code: u16) -> String {
+    if !crate::net::lobby::NAME_REFUSALS.contains(&code) {
+        return text;
+    }
+    format!("{text}\nThe name is taken, or part of it is on\nthe game's list of blocked words.")
+}
+
 /// The name step's random name (Num+ and the modern random button), for the race and the face byte (face × 2 + hair);
 /// one the name filter refuses is none. No PlayOnline handle here, so the hint is empty, as retail's when polcore has
 /// no member record (FUN_10239b10).
@@ -1024,5 +1041,26 @@ impl Portrait {
         let Some((name, w, h)) = &self.up else { return };
         let k = self.level as f32 / 128.0;
         gu.image_rect(name, 0.0, 0.0, *w, *h, [k, k, k, (1.5 * k).min(1.0)]);
+    }
+}
+
+#[cfg(test)]
+mod waiting_tests {
+    use super::{name_error, waiting};
+
+    #[test]
+    fn a_black_scene_says_why() {
+        assert!(waiting(false, None, (0, 0)).unwrap().starts_with("Loading"));
+        assert!(waiting(false, Some((0, 0)), (1, 0)).unwrap().starts_with("Loading"));
+        assert!(waiting(true, None, (0, 0)).unwrap().contains("couldn't"));
+        assert_eq!(waiting(false, Some((1, 2)), (1, 2)), None);
+        // Back on the one that shows after another failed.
+        assert_eq!(waiting(true, Some((1, 2)), (1, 2)), None);
+    }
+
+    #[test]
+    fn a_refused_name_says_why() {
+        assert!(name_error("FFXI-3313".into(), 313).contains("blocked words"));
+        assert_eq!(name_error("FFXI-3314".into(), 314), "FFXI-3314");
     }
 }
